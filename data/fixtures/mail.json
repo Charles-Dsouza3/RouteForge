@@ -1,0 +1,16 @@
+[
+  {
+    "id": "m1",
+    "threadId": "t1",
+    "subject": "Beacon launch",
+    "from": "dev@example.test",
+    "body": "Beacon ships on Friday. Owner is Mira."
+  },
+  {
+    "id": "m2",
+    "threadId": "t2",
+    "subject": "CI status",
+    "from": "ci@example.test",
+    "body": "The cache test failed on Windows."
+  }
+]

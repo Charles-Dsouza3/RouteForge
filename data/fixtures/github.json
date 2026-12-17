@@ -1,0 +1,1 @@
+{"repo":"demo/beacon","files":{"README.md":"Beacon requires Python 3.11. Run pytest before release."},"issues":[{"number":7,"title":"Fix cache test on Windows"}],"pulls":[{"number":8,"title":"Normalize paths"}],"commits":[{"sha":"abc1234","message":"Add cache test"}]}
