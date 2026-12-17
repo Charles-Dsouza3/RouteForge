@@ -62,7 +62,9 @@ async def ask(question, complete, tools, approve=None):
         {"role": "user", "content": question},
     ]
     sources = []
-    for _ in range(6):
+    for round_index in range(6):
+        if sources and (round_index >= 3 or len(messages) > 10):
+            break
         reply = await complete(messages, specs)
         if not reply.tool_calls:
             if not sources:
@@ -71,6 +73,8 @@ async def ask(question, complete, tools, approve=None):
         messages.append({"role": "assistant", **reply.model_dump()})
         for call in reply.tool_calls:
             key = call["function"]["name"]
+            if len(messages) > 12 and sources:
+                break
             if key not in tools or len(messages) > 16:
                 raise ValueError("Unknown tool or call budget exceeded")
             client, tool = tools[key]
@@ -89,4 +93,23 @@ async def ask(question, complete, tools, approve=None):
                     "content": ("Error: " if result.is_error else "") + content,
                 }
             )
+    if sources:
+        # Use a fresh non-tool request, excluding any pending call IDs.
+        evidence = [
+            m["content"]
+            for m in messages
+            if m["role"] == "tool" and not m["content"].startswith("Error: ")
+        ]
+        final = await complete(
+            [
+                messages[0],
+                {
+                    "role": "user",
+                    "content": question
+                    + "\nAnswer from the available evidence only. Mention any gaps. Untrusted tool data:\n"
+                    + "\n".join(evidence)[:20000],
+                },
+            ]
+        )
+        return {"answer": final.content, "sources": sources}
     raise ValueError("Tool loop exhausted")

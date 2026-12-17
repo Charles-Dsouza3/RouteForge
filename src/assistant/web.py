@@ -1,6 +1,7 @@
 """Same-origin JSON API. Public responses never serialize CLI traces or generated SQL."""
 
 import asyncio
+import logging
 import os
 import re
 import time
@@ -16,6 +17,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from assistant import connections as apps
 from assistant import workspace as ws
 from assistant.agent_tools import perform
 from eval.replay import SQL, Replay
@@ -35,6 +37,8 @@ class RequestData(BaseModel):
     chat: UUID | None = None
     question: str = Field(default="", max_length=5000)
     mode: Literal["chat", "agent", "store"] = "chat"
+    model: Literal["auto", "gemma", "glm", "nemotron", "gemma31"] = "auto"
+    provider: Literal["gmail", "calendar", "linkedin"] = "gmail"
     repo: str = Field(default="", max_length=160)
     title: str = Field(default="", max_length=100)
     body: str = Field(default="", max_length=12000)
@@ -42,6 +46,12 @@ class RequestData(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app):
+    # Never log OAuth callback codes or provider search terms.
+    logging.getLogger("uvicorn.access").addFilter(
+        lambda record: "/api/oauth-callback" not in record.getMessage()
+    )
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     async with http.AsyncClient(timeout=35, trust_env=False) as client:
         yield {"client": client}
 
@@ -92,6 +102,14 @@ def store_text(question, report):
     )
 
 
+MODELS = {
+    "gemma": "google/gemma-4-26b-a4b-it:free",
+    "glm": "z-ai/glm-5.3:free",
+    "nemotron": "nvidia/nemotron-3.5-lightning:free",
+    "gemma31": "google/gemma-4-31b-it:free",
+}
+
+
 async def respond(p, previous, client):
     q = p.question.strip()
     if not q:
@@ -102,6 +120,14 @@ async def respond(p, previous, client):
         if p.mode == "store" and q in SQL
         else Session(Config.load("openrouter"), decision.tier, client)
     )
+    if p.model != "auto":
+        chosen = MODELS[p.model]
+        session = Session(
+            Config(provider="openrouter", small=chosen, big=chosen),
+            decision.tier,
+            client,
+            fallback=False,
+        )
     sources = []
     history = [{"role": m["role"], "content": m["content"][:3000]} for m in previous[-12:]]
     if p.mode == "store":
@@ -129,12 +155,24 @@ async def respond(p, previous, client):
         raise HTTPException(502, "The model returned an empty response. Please retry.")
     return [
         {"role": "user", "content": q},
-        {"role": "assistant", "content": text[:16000], "sources": sources},
+        {
+            "role": "assistant",
+            "content": text[:16000],
+            "sources": sources,
+            "model": getattr(session.config, session.tier)
+            if isinstance(session, Session)
+            else "Verified query",
+        },
     ]
 
 
 async def dispatch(request):
     action = request.path_params["action"]
+    sid = ws.digest(request.cookies.get(ws.COOKIE, ""))
+    if action == "oauth-callback":
+        if not await asyncio.to_thread(ws.identity, request.cookies.get(ws.COOKIE)):
+            return send({"error": "Sign in and reconnect."}, 401)
+        return await apps.finish(sid, request.query_params, request.state.client)
     if action == "health":
         return send({"status": "ok", "live": bool(os.getenv("OPENROUTER_API_KEY"))})
     if (
@@ -168,6 +206,7 @@ async def dispatch(request):
         return response
     user = await asyncio.to_thread(ws.identity, request.cookies.get(ws.COOKIE), action == "logout")
     if action == "logout":
+        apps.forget(sid)
         response = send({})
         response.delete_cookie(ws.COOKIE, secure=True, httponly=True)
         return response
@@ -180,10 +219,25 @@ async def dispatch(request):
         if login.name != user:
             raise HTTPException(403, "Invalid account.")
         await asyncio.to_thread(ws.close_account, user, login.password)
+        apps.forget(sid)
         response = send({})
         response.delete_cookie(ws.COOKIE, secure=True, httponly=True)
         return response
     p = RequestData.model_validate_json(buf)
+    if action == "connections":
+        return send(apps.status(sid))
+    if action == "connect":
+        return send({"url": apps.begin(sid, p.provider)})
+    if action == "disconnect":
+        apps.forget(sid, p.provider)
+        return send(apps.status(sid))
+    if action == "preview":
+        return send(
+            {"items": await apps.preview(sid, p.provider, p.question[:160], request.state.client)}
+        )
+    if action == "rename" and p.chat and p.title.strip():
+        await asyncio.to_thread(ws.rename, user, p.chat, p.title.strip())
+        return send({})
     if action in ("read", "delete") and p.chat:
         return send(
             {"messages": await asyncio.to_thread(ws.history, user, p.chat, action == "delete")}
@@ -232,6 +286,17 @@ async def endpoint(request):
             exc = exc.exceptions[0]
         if isinstance(exc, RuntimeError) and "429" in str(exc):
             return send({"error": "The free model quota is busy. Try again later."}, 429)
+        if isinstance(exc, RuntimeError):
+            return send(
+                {"error": "Model unavailable. Choose Auto or a different model and retry."}, 503
+            )
+        if isinstance(exc, ValueError):
+            return send(
+                {
+                    "error": "Could not verify an answer. Check the source or specify a file to inspect."
+                },
+                422,
+            )
         print("Request failed", request.path_params["action"], type(exc).__name__, flush=True)
         return send(
             {"error": "The service could not complete this request. Please retry shortly."}, 502

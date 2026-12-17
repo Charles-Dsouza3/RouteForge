@@ -65,7 +65,7 @@ def identity(token, logout=False):
 def listing(owner):
     with db() as c:
         chats = c.execute(
-            "SELECT id::text,title FROM chats WHERE owner=%s ORDER BY updated DESC LIMIT 100",
+            "SELECT id::text,title,extract(epoch from updated)::bigint FROM chats WHERE owner=%s ORDER BY updated DESC LIMIT 100",
             (owner,),
         ).fetchall()
         notes = c.execute(
@@ -134,3 +134,11 @@ def close_account(owner, password):
         except VerificationError:
             raise HTTPException(403, "Incorrect password.") from None
         c.execute("DELETE FROM accounts WHERE name=%s", (owner,))
+
+
+def rename(owner, key, title):
+    with db() as c:
+        if not c.execute(
+            "UPDATE chats SET title=%s WHERE owner=%s AND id=%s RETURNING id", (title, owner, key)
+        ).fetchone():
+            raise HTTPException(404, "Chat not found.")
