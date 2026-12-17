@@ -1,17 +1,26 @@
 # RouteForge
 
-A Python 3.11+ CLI for asking questions across notes, GitHub and Gmail, or querying a small SQLite store. The router chooses a model tier for each request. The host keeps authority over which tools and SQL may run.
+[Open RouteForge](https://routeforge-pied.vercel.app) · [Service status](https://routeforge-api-szzu.onrender.com/api/health)
 
-[Open the playground](https://routeforge-pied.vercel.app) · [API health](https://routeforge-api-szzu.onrender.com/api/health)
+RouteForge combines conversational chat, a tool-enabled coding assistant and guarded store analytics. The web app and the local Python CLI have different permissions.
 
-## Web playground
+## Web app
 
-The React client on Vercel proxies /api to a single Render worker. Replay is the default. It runs real read-only queries and fixture MCP tools from scripted examples. When a server key is configured, select Replay to switch to Live for custom prompts. Live model access is public and shares one free quota. The five-request-per-minute limit applies across the worker and resets on restart. A request can make multiple model calls. No personal mail, private repositories or writable tools are connected.
+Create a username and a password of 12–128 characters. Save them in a password manager. There is no email reset. Use the history sidebar to reopen or delete conversations. Account settings include sign out and permanent account deletion.
 
-For local development install the Python project as below. From the repository root run `python -m uvicorn assistant.web:app`. In another terminal run `cd frontend`, `npm ci` and `npm run dev` with Node 22.12 or newer. Use `npm run build` to produce frontend/dist.
+- **Chat** answers ordinary questions and uses up to 12 recent messages as context. Conversations are limited to 60 turns each.
+- **Agent** reads a public GitHub repository, a selected note or a text file up to 12 KB. Try connecting Charles-Dsouza3/RouteForge and asking which Python version the README requires. Review generated code in the browser and download edits. No shell, private GitHub access or remote writes are enabled.
+- **Sample store** returns results from the seeded database. Preset questions use reviewed query templates. Custom questions use the model. The web API omits generated SQL, traces and raw tool payloads.
 
-For live mode configure OPENROUTER_SMALL and OPENROUTER_BIG with free tool-capable IDs and store OPENROUTER_API_KEY only in the backend environment. Never put credentials in Vite variables. Production deployments are manual. Render uses the repository root and Vercel uses frontend/.
+The account database stores Argon2id password hashes, hashed session IDs, chats and notes. Selected content and prompts can be sent to OpenRouter. Avoid sensitive data. The frontend proxies /api to Render via Vercel. This single-worker deployment uses in-memory rate limits. Model and public GitHub quotas may also apply.
 
+### Run locally
+
+Install the Python project as below. Apply schema.sql to a separate PostgreSQL database. Set DATABASE_URL to a restricted role with table access and configure OPENROUTER_SMALL, OPENROUTER_BIG and OPENROUTER_API_KEY in the server environment. Run python -m uvicorn assistant.web:app from this directory. In frontend/ run npm ci and npm run dev with Node 22.12 or newer. Open http://localhost:5173. Use npm run build for production. Update the allowed frontend origin and the API rewrite before hosting your own instance.
+
+The design includes VoiceLedger’s theme reveal and Kinetic and BookEase’s liquid account transitions. Paper, Midnight and Burgundy are stored locally in the browser.
+
+## Python CLI
 ## First run
 
 Run commands from this checkout's root. Data, tests and reports are relative to the current directory. In PowerShell use the following commands.

@@ -93,9 +93,35 @@ export default function Knot({ busy, tier, paused }) {
         ctx.beginPath();
         ctx.ellipse(0, 0, r * Math.abs(d.z) + 0.045, r, 0, 0, tau);
         const light = ctx.createLinearGradient(-0.28, -0.55, 0.28, 0.55);
-        const colors = hot
-          ? ["#a42000", "#ff5b12", "#ffb070", "#ff4d00", "#dc2900", "#842000"]
-          : ["#151617", "#434444", "#83827f", "#262829", "#111214", "#050607"];
+        const colors =
+          hot && document.documentElement.dataset.theme === "Midnight"
+            ? ["#215da8", "#52b7ff", "#eafcff", "#70ccff", "#477ab1", "#344990"]
+            : hot && document.documentElement.dataset.theme === "Burgundy"
+              ? [
+                  "#481128",
+                  "#a21848",
+                  "#f59ba8",
+                  "#bf2a5c",
+                  "#711435",
+                  "#4e0e26",
+                ]
+              : hot
+                ? [
+                    "#a42000",
+                    "#ff5b12",
+                    "#ffb070",
+                    "#ff4d00",
+                    "#dc2900",
+                    "#842000",
+                  ]
+                : [
+                    "#151617",
+                    "#434444",
+                    "#83827f",
+                    "#262829",
+                    "#111214",
+                    "#050607",
+                  ];
         const reverse = Math.cos(a) < 0;
         [0, 0.16, 0.29, 0.52, 0.84, 1].forEach((v, j) =>
           light.addColorStop(v, colors[reverse ? 5 - j : j]),

@@ -1,433 +1,838 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { animate, stagger } from "animejs";
+import { flushSync } from "react-dom";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
+  ArrowUp,
   ArrowUpRight,
-  ArrowRight,
-  Database,
-  Layers,
-  GitBranch,
+  Plus,
+  X,
+  Trash2,
+  Copy,
+  PanelLeft,
+  FileText,
+  Paperclip,
+  LogOut,
+  Download,
+  Check,
   Pause,
   Play,
-  ChevronDown,
-  X,
-  LoaderCircle,
-  BookOpen,
+  GitBranch,
+  MessageCircle,
+  Database,
 } from "lucide-react";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/instrument-serif/latin-400-italic.css";
 import Knot from "./Knot";
+import { revealTheme } from "./themeReveal";
+import "./auth.css";
 import "./style.css";
 
-const examples = {
-  sql: [
-    ["Paid revenue", "Show paid revenue in cents."],
-    ["Customer count", "How many customers are there?"],
-    ["Order status", "Count orders by status, status first, sorted by status."],
-    ["Unsold products", "Which product names were never ordered?"],
-  ],
-  ask: [
-    [
-      "Release checks",
-      "Read release.md and the demo/beacon README. Who approves and which Python version is required?",
-    ],
-    [
-      "CI failure",
-      "Compare Gmail message m2 with demo/beacon issues. Identify the failing test and platform.",
-    ],
-    [
-      "Launch plan",
-      "Read Gmail message m1 and release.md then explain the Beacon launch plan including owner, day and approver.",
-    ],
-  ],
-};
-async function api(path, body) {
-  const response = await fetch("/api/" + path, {
-    signal: AbortSignal.timeout(90000),
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {}),
+async function api(action, body = {}) {
+  const response = await fetch("/api/" + action, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(95000),
   });
-  if (!response.headers.get("content-type")?.includes("application/json"))
-    throw Error("The backend is waking up. Please retry in a moment.");
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || "Request failed. Please retry.");
+  const data = await response
+    .json()
+    .catch(() => ({ error: "Unable to reach RouteForge. Please retry." }));
+  if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
 }
-function Output({ data }) {
-  const { result: r } = data;
+const themes = ["Paper", "Midnight", "Burgundy"];
+const modes = {
+  chat: [
+    MessageCircle,
+    "Chat",
+    "Ask anything…",
+    ["Explain a concept", "Help me write", "Plan a project"],
+  ],
+  agent: [
+    GitBranch,
+    "Agent",
+    "Describe a task for your connected tools…",
+    ["Review my code", "Draft a patch", "Summarize findings"],
+  ],
+  store: [
+    Database,
+    "Sample store",
+    "Ask about orders, products or customers…",
+    ["Paid revenue", "Customer count", "Unsold products"],
+  ],
+};
+const prompts = {
+  chat: [
+    "Explain how a transformer works with a simple example.",
+    "Help me write a concise project proposal. Ask me for the details you need.",
+    "Help me break my next project into milestones. Ask about my goal first.",
+  ],
+  agent: [
+    "Review the attached source and identify the two most important improvements.",
+    "Inspect the connected source and propose a focused improvement as a unified diff.",
+    "Summarize the key findings and suggest three next steps.",
+  ],
+  store: [
+    "Show paid revenue in cents.",
+    "How many customers are there?",
+    "Which product names were never ordered?",
+  ],
+};
+function Theme() {
+  const [theme, set] = useState(() =>
+    themes.includes(localStorage.theme) ? localStorage.theme : "Paper",
+  );
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
   return (
-    <article>
-      <div className="metrics">
-        <strong>{data.mode}</strong> /{" "}
-        {data.tier === "big" ? "Reasoning" : "Fast"} / {data.reason} / {data.ms}{" "}
-        ms {data.tokens ? "/ " + data.tokens + " tokens" : ""}
+    <div className="palette" aria-label="Theme">
+      {themes.map((t) => (
+        <button
+          key={t}
+          title={t}
+          aria-label={t}
+          aria-pressed={theme === t}
+          onClick={(e) =>
+            revealTheme(e.currentTarget, () => {
+              document.documentElement.dataset.theme = t;
+              localStorage.theme = t;
+              flushSync(() => set(t));
+            })
+          }
+        />
+      ))}
+    </div>
+  );
+}
+function Auth({ initial, done, exit }) {
+  const [reg, set] = useState(initial === "signup"),
+    [changed, change] = useState(false),
+    [err, fail] = useState(""),
+    [busy, wait] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    const { name, password, confirm } = Object.fromEntries(
+      new FormData(e.target),
+    );
+    if (reg && password !== confirm) return fail("Passwords don’t match.");
+    wait(true);
+    fail("");
+    try {
+      done(await api(reg ? "signup" : "login", { name, password }));
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section
+      className={
+        "auth-stage " +
+        (reg ? "is-registering " : "") +
+        (changed ? "has-switched" : "")
+      }
+    >
+      {[false, true].map((right) => (
+        <div
+          key={String(right)}
+          aria-hidden={right !== reg}
+          className={"auth-poster " + (right ? "poster-right" : "poster-left")}
+        >
+          <h1>
+            Route<em>Forge</em>
+          </h1>
+          <svg
+            className="auth-wave"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path d="M 72 0 C 87 14 103 28 94 49 C 87 67 76 79 84 100 H 102 V 0 Z" />
+          </svg>
+        </div>
+      ))}
+      <form className="auth-form" key={String(reg)} onSubmit={submit}>
+        <h2>{reg ? "Create account" : "Welcome back"}</h2>
+        <label>
+          Username
+          <input
+            name="name"
+            autoComplete="username"
+            required
+            pattern="[A-Za-z0-9_\-]{3,32}"
+            placeholder="3–32 letters, numbers, _ or -"
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            name="password"
+            autoComplete={reg ? "new-password" : "current-password"}
+            required
+            minLength={12}
+            maxLength={128}
+            placeholder="At least 12 characters"
+          />
+        </label>
+        {reg && (
+          <>
+            <label>
+              Confirm password
+              <input
+                type="password"
+                name="confirm"
+                required
+                autoComplete="new-password"
+              />
+            </label>
+            <small>
+              Save your password. Account recovery isn’t available yet.
+            </small>
+          </>
+        )}
+        {err && <small role="alert">{err}</small>}
+        <button className="solid" disabled={busy}>
+          {busy ? "Please wait…" : reg ? "Sign up" : "Sign in"}
+        </button>
+        <button
+          disabled={busy}
+          type="button"
+          onClick={() => {
+            change(true);
+            set(!reg);
+            fail("");
+          }}
+        >
+          {reg ? "Already registered? Sign in" : "New here? Sign up"}
+        </button>
+        <button type="button" className="quiet" disabled={busy} onClick={exit}>
+          Back to home
+        </button>
+      </form>
+    </section>
+  );
+}
+function CopyText({ text }) {
+  const [ok, set] = useState(false);
+  return (
+    <button
+      title="Copy"
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        set(true);
+        setTimeout(() => set(false), 1800);
+      }}
+    >
+      {ok ? <Check /> : <Copy />}
+      {ok ? "Copied" : "Copy"}
+    </button>
+  );
+}
+function Code({ children }) {
+  const text = String(children.props.children);
+  const [editing, setEditing] = useState(false);
+  const [body, update] = useState(text);
+  const ext =
+    {
+      python: "py",
+      javascript: "js",
+      typescript: "ts",
+      html: "html",
+      css: "css",
+      json: "json",
+      diff: "patch",
+      jsx: "jsx",
+      tsx: "tsx",
+      markdown: "md",
+    }[children.props.className?.replace("language-", "")] || "txt";
+  return (
+    <div className="code">
+      <div className="actions">
+        <button onClick={() => setEditing(!editing)}>
+          {editing ? "Finish editing" : "Edit"}
+        </button>
+        <CopyText text={body} />
+        <a
+          href={"data:text/plain;charset=utf-8," + encodeURIComponent(body)}
+          download={"routeforge." + ext}
+        >
+          <Download />
+          Save .{ext}
+        </a>
       </div>
-      <p>{r.explanation || r.answer}</p>
-      {r.sql ? (
+      {editing ? (
         <>
-          <pre>{r.sql}</pre>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  {r.columns.map((c, i) => (
-                    <th key={i}>{c}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {r.rows.map((row, i) => (
-                  <tr key={i}>
-                    {row.map((v, j) => (
-                      <td key={j}>{v ?? "NULL"}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <textarea
+            aria-label="Edit code"
+            rows={12}
+            value={body}
+            onChange={(e) => update(e.target.value)}
+          />
+          <small>Local draft. Download to keep your edits.</small>
         </>
       ) : (
-        <small>Sources / {r.sources.join(" · ")}</small>
+        <pre>
+          <code>{body}</code>
+        </pre>
       )}
+    </div>
+  );
+}
+function Message({ m, save }) {
+  const url = "data:text/plain;charset=utf-8," + encodeURIComponent(m.content);
+  return m.role === "user" ? (
+    <div className="bubble">{m.content}</div>
+  ) : (
+    <article>
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml
+        components={{
+          img: () => null,
+          pre: Code,
+          a: ({ href, children }) => (
+            <a href={href} rel="noopener noreferrer" target="_blank">
+              {children}
+            </a>
+          ),
+        }}
+      >
+        {m.content}
+      </Markdown>
+      {m.sources?.length > 0 && <small>Used {m.sources.join(", ")}</small>}
+      <div className="actions">
+        <CopyText text={m.content} />
+        <button onClick={() => save(m.content)}>
+          <FileText />
+          Save note
+        </button>
+        <a href={url} download="routeforge.md">
+          <Download />
+          Download
+        </a>
+      </div>
     </article>
   );
 }
 function App() {
-  const [task, setTask] = useState("sql"),
-    [q, setQ] = useState(examples.sql[0][1]),
-    [tier, setTier] = useState("auto"),
-    [live, setLive] = useState(false),
-    [health, status] = useState("connecting"),
-    [busy, setBusy] = useState(false),
-    [error, fail] = useState(""),
-    [data, show] = useState(null),
-    [paused, pause] = useState(false),
-    [page, open] = useState(""),
-    [bench, report] = useState(null);
-  const modal = useRef(null),
-    out = useRef(null);
-  function check() {
-    api("health")
-      .then((h) => status(h.live ? "ready" : "demo"))
-      .catch(() => status("offline"));
-  }
+  const [profile, set] = useState({}),
+    [auth, show] = useState(""),
+    [mode, switchTo] = useState("chat"),
+    [q, edit] = useState(""),
+    [messages, list] = useState([]),
+    [chat, id] = useState(null),
+    [busy, wait] = useState(false),
+    [err, fail] = useState(""),
+    [drawer, toggle] = useState(false),
+    [paused, pause] = useState(false);
+  const [repo, connect] = useState(""),
+    [title, note] = useState(""),
+    [file, attach] = useState(null),
+    [panel, open] = useState(""),
+    [draft, write] = useState("");
+  const input = useRef(),
+    modal = useRef(),
+    end = useRef();
+  const refresh = async () => set(await api("session"));
   useEffect(() => {
-    check();
-    let id = setInterval(check, 60000);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      animate(".enter", {
-        opacity: [0, 1],
-        y: [16, 0],
-        duration: 700,
-        delay: stagger(80),
-        ease: "outExpo",
-      });
-    return () => clearInterval(id);
+    refresh().catch(() =>
+      fail("Could not load your session. Refresh to retry."),
+    );
   }, []);
   useEffect(() => {
-    if (data || error)
-      out.current.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }, [data, error]);
-  function panel(name) {
-    open(name);
+    if (messages.length || busy) end.current?.scrollIntoView({ block: "end" });
+  }, [messages, busy]);
+  const user = profile.user,
+    empty = !messages.length && !busy;
+  function dialog(p) {
+    if (!user) return show("login");
+    open(p);
     modal.current.showModal();
-    if (name === "Benchmark")
-      api("benchmark")
-        .then(report)
-        .catch(() => report(false));
   }
-  function edit(value) {
-    setQ(value);
-    show(null);
+  function reset() {
+    id(null);
+    list([]);
+    edit("");
+    toggle(false);
     fail("");
+    note("");
+    connect("");
+    attach(null);
+    switchTo("chat");
   }
-  async function run(e) {
-    e.preventDefault();
-    if (busy || !q.trim()) return;
-    if (!live && !examples[task].some(([, s]) => s === q)) {
-      fail(
-        health === "ready"
-          ? "Switch to Live to run a custom question."
-          : "Custom prompts require live inference. Try a replay example below.",
-      );
-      return;
-    }
-    setBusy(true);
-    show(null);
-    fail("");
+  async function act(fn) {
     try {
-      show(await api("run", { question: q, task, tier, live }));
+      fail("");
+      await fn();
     } catch (e) {
-      fail(e.message);
-    } finally {
-      setBusy(false);
+      if (e.message.includes("Sign in to continue")) location.reload();
+      else fail(e.message);
     }
   }
+  async function submit(e) {
+    e.preventDefault();
+    if (!user) return show("login");
+    if (!q.trim() || busy) return;
+    if (mode === "agent" && !repo && !title && !file)
+      return dialog("Connect tools");
+    wait(true);
+    await act(async () => {
+      const r = await api("run", {
+        mode,
+        chat,
+        question: q,
+        ...(mode === "agent" ? { repo, title, body: file?.body || "" } : {}),
+      });
+      id(r.chat);
+      list([...messages, ...r.turn]);
+      edit("");
+      await refresh();
+    });
+    wait(false);
+  }
+  const filePick = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.size > 12000) return alert("Choose a text file smaller than 12 KB.");
+    const body = await f.text();
+    if (!body.trim() || body.includes("\0"))
+      return alert("Choose a nonempty text file.");
+    attach({ name: f.name, body });
+    note("");
+  };
   return (
     <>
       <header>
-        <div className="frame nav">
-          <a href="/" className="brand">
-            <img src="/mark.svg" width="33" alt="" />
-            RouteForge
-          </a>
-          <nav>
-            <button
-              className="current"
-              onClick={() => document.querySelector("textarea").focus()}
-            >
-              Playground
+        <div className="left">
+          {user && (
+            <button aria-label="Chat history" onClick={() => toggle(!drawer)}>
+              <PanelLeft />
             </button>
-            <button onClick={() => panel("Benchmark")}>Benchmark</button>
-            <button onClick={() => panel("Guide")}>Guide</button>
-          </nav>
-          <a
-            className="github"
-            href="https://github.com/Charles-Dsouza3/RouteForge"
-            target="_blank"
-            rel="noreferrer"
+          )}
+          <button
+            className="brand"
+            disabled={busy}
+            onClick={() => {
+              show("");
+              reset();
+            }}
           >
-            GitHub <ArrowUpRight size={16} />
-          </a>
+            <img width="31" src="/mark.svg" alt="" />
+            RouteForge
+          </button>
+        </div>
+        <div className="right">
+          <Theme />
+          {!auth &&
+            (user ? (
+              <>
+                <button title="New chat" disabled={busy} onClick={reset}>
+                  <Plus />
+                  <span>New chat</span>
+                </button>
+                <button
+                  className="avatar"
+                  aria-label="Account"
+                  title="Account"
+                  onClick={() => dialog("Account")}
+                >
+                  {user[0].toUpperCase()}
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => show("login")}>Sign in</button>
+                <button className="solid" onClick={() => show("signup")}>
+                  Sign up
+                </button>
+              </>
+            ))}
         </div>
       </header>
-      <main className="frame">
-        <section className="hero">
-          <div>
-            <small className="enter eyebrow">
-              <i /> Model routing playground
-            </small>
-            <h1 className="enter">
-              One prompt.
-              <br />
-              <em>Two routes.</em>
-            </h1>
-            <p className="enter">
-              Ask a question. RouteForge picks a fast or reasoning model and
-              shows you how it got the answer.
-            </p>
-          </div>
-          <div className="art">
-            <Knot paused={paused} busy={busy} tier={data?.tier || tier} />
-            <span className="cross">+</span>
-            <span className="cross end">+</span>
-            <small>FIG. 01 / {busy ? "Routing" : data?.tier || tier}</small>
-            <button
-              aria-label={paused ? "Play animation" : "Pause animation"}
-              onClick={() => pause(!paused)}
-            >
-              {paused ? <Play /> : <Pause />}
-            </button>
-          </div>
-        </section>
-        <section className="enter workspace">
-          <div className="bar">
-            <div className="tabs">
-              {[
-                ["sql", Database, "SQL store"],
-                ["ask", Layers, "MCP tools"],
-              ].map(([key, Icon, title]) => (
-                <button
-                  key={key}
-                  disabled={busy}
-                  aria-pressed={task === key}
-                  onClick={() => {
-                    setTask(key);
-                    edit(examples[key][0][1]);
-                  }}
-                >
-                  <Icon />
-                  {title}
-                </button>
-              ))}
-            </div>
-            <button
-              className="state"
-              disabled={busy}
-              onClick={() => {
-                if (health === "ready") {
-                  setLive(!live);
-                  show(null);
-                  fail("");
-                } else {
-                  check();
-                  panel("Guide");
-                }
-              }}
-            >
-              <b className={live ? "lit" : ""} />
-              {live
-                ? "Live"
-                : health === "connecting"
-                  ? "Connecting"
-                  : health === "offline"
-                    ? "Retry API"
-                    : "Replay"}{" "}
-              <ChevronDown />
-            </button>
-          </div>
-          <form onSubmit={run}>
-            <textarea
-              aria-label="Question"
-              maxLength="600"
-              disabled={busy}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing
-                )
-                  run(e);
-              }}
-              value={q}
-              onChange={(e) => edit(e.target.value)}
-              placeholder={
-                live
-                  ? "Ask a question about the sample data…"
-                  : "Choose a replay example…"
-              }
-            />
-            <div className="bar bottom">
-              <label>
-                <GitBranch />
-                <select
-                  aria-label="Model routing"
-                  disabled={busy}
-                  value={tier}
-                  onChange={(e) => {
-                    setTier(e.target.value);
-                    show(null);
-                  }}
-                >
-                  <option value="auto">Auto route</option>
-                  <option value="small">Fast</option>
-                  <option value="big">Reasoning</option>
-                </select>
-                <ChevronDown />
-              </label>
-              <button disabled={!q.trim() || busy} className="run">
-                {busy ? "Routing…" : "Run prompt"}
-                {busy ? <LoaderCircle className="spin" /> : <ArrowRight />}
-              </button>
-            </div>
-          </form>
-          <div className="samples">
-            <small>Try</small>
-            {examples[task].map(([name, s]) => (
-              <button disabled={busy} key={s} onClick={() => edit(s)}>
-                <ArrowUpRight />
-                {name}
-              </button>
-            ))}
-          </div>
-          {live && (
-            <p className="notice">
-              Live prompts go to OpenRouter. Use sample data only.
-            </p>
-          )}
-          <div ref={out} aria-live="polite">
-            {error && <p className="notice">{error}</p>}
-            {data && <Output data={data} />}
-          </div>
-        </section>
-        <footer>
-          <small>RouteForge / 01</small>
-          <button onClick={() => panel("Guide")}>
-            <BookOpen /> How routing works
-          </button>
-        </footer>
-      </main>
-      <dialog
-        ref={modal}
-        onClick={(e) => {
-          if (e.target === modal.current) modal.current.close();
-        }}
-      >
-        <div>
-          <div className="bar">
-            <h2>{page}</h2>
-            <button aria-label="Close" onClick={() => modal.current.close()}>
-              <X />
-            </button>
-          </div>
-          {page === "Guide" ? (
+      {auth ? (
+        <Auth
+          initial={auth}
+          exit={() => show("")}
+          done={(v) => {
+            set(v);
+            show("");
+            fail("");
+          }}
+        />
+      ) : (
+        <>
+          {drawer && (
             <>
-              <h3>01 / Choose a source</h3>
-              <p>
-                SQL store runs read-only queries on sample orders, customers,
-                products, reviews and items. MCP tools search fictional email,
-                notes and a sample GitHub repository.
-              </p>
-              <h3>02 / Choose a route</h3>
-              <p>
-                Auto sends short lookups to Fast. Analytics, reasoning and
-                multi-source questions go to Reasoning. Use the route menu to
-                override it.
-              </p>
-              <h3>03 / Check the evidence</h3>
-              <p>
-                Replay uses scripted responses with real SQL execution or MCP
-                calls.{" "}
-                {health === "ready"
-                  ? "Click Replay to switch to live OpenRouter models."
-                  : "Live inference is currently unavailable."}{" "}
-                Review the returned rows or tool names before relying on an
-                answer.
-              </p>
-            </>
-          ) : (
-            <>
-              <p>
-                Offline replay · 30 SQL and safety cases, plus 4 tool tasks.
-                Times measure the test harness only.
-              </p>
-              {bench ? (
-                <div className="scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        {[
-                          "Route",
-                          "Passed",
-                          "p50 ms",
-                          "p95 ms",
-                          "Score /5",
-                        ].map((k) => (
-                          <th key={k}>{k}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(bench.runs).map(([n, r]) => (
-                        <tr key={n}>
-                          <td>{n}</td>
-                          <td>
-                            {r.passed}/{r.count}
-                          </td>
-                          <td>{r.p50.toFixed(2)}</td>
-                          <td>{r.p95.toFixed(2)}</td>
-                          <td>{r.quality}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              <button
+                className="shade"
+                aria-label="Close history"
+                onClick={() => toggle(false)}
+              />
+              <aside>
+                <div className="line">
+                  <h2>History</h2>
+                  <button onClick={() => toggle(false)}>
+                    <X />
+                  </button>
                 </div>
-              ) : bench === false ? (
-                "Unable to load the report. Please reopen to retry."
-              ) : (
-                "Loading…"
-              )}
+                <button disabled={busy} onClick={reset}>
+                  <Plus />
+                  New chat
+                </button>
+                {profile.chats?.map(([key, name]) => (
+                  <div className="line" key={key}>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        act(async () => {
+                          const data = await api("read", { chat: key });
+                          reset();
+                          id(key);
+                          list(data.messages);
+                        })
+                      }
+                    >
+                      {name}
+                    </button>
+                    <button
+                      disabled={busy}
+                      aria-label="Delete chat"
+                      onClick={() =>
+                        confirm("Delete this conversation?") &&
+                        act(async () => {
+                          await api("delete", { chat: key });
+                          if (key === chat) reset();
+                          await refresh();
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ))}
+                <h3>Notes</h3>
+                {profile.notes?.map((n) => (
+                  <div className="line" key={n}>
+                    <button
+                      onClick={() =>
+                        act(async () => {
+                          write((await api("read-note", { title: n })).body);
+                          dialog("Saved note");
+                        })
+                      }
+                    >
+                      {n}
+                    </button>
+                    <button
+                      aria-label="Delete note"
+                      onClick={() =>
+                        confirm("Delete this note?") &&
+                        act(async () => {
+                          await api("delete-note", { title: n });
+                          if (n === title) note("");
+                          await refresh();
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ))}
+              </aside>
             </>
           )}
-        </div>
-      </dialog>
+          <main className={empty ? "home" : "thread"}>
+            {empty ? (
+              <section className="hero">
+                <div className="art">
+                  <Knot
+                    paused={paused}
+                    tier={mode === "agent" ? "big" : "small"}
+                  />
+                  <button
+                    aria-label="Toggle animation"
+                    onClick={() => pause(!paused)}
+                  >
+                    {paused ? <Play /> : <Pause />}
+                  </button>
+                </div>
+                <h1>
+                  {mode === "chat" ? (
+                    <>
+                      What’s on <em>your mind?</em>
+                    </>
+                  ) : mode === "agent" ? (
+                    <>
+                      What should we <em>build?</em>
+                    </>
+                  ) : (
+                    <>
+                      Explore the <em>store.</em>
+                    </>
+                  )}
+                </h1>
+                <p>
+                  {mode === "chat"
+                    ? "Ask a question, work through an idea, or switch to Agent for a task."
+                    : mode === "agent"
+                      ? "Review code, draft a patch, or work from an attached file."
+                      : "Ask about products, orders and customers in the sample dataset."}
+                </p>
+              </section>
+            ) : (
+              <section className="messages">
+                {messages.map((m, i) => (
+                  <Message
+                    m={m}
+                    key={i}
+                    save={(text) => {
+                      write(text.slice(0, 12000));
+                      dialog("Save note");
+                    }}
+                  />
+                ))}
+                {busy && (
+                  <>
+                    <div className="bubble">{q}</div>
+                    <p className="thinking">
+                      {mode === "agent"
+                        ? "Checking connected tools…"
+                        : "Thinking…"}
+                    </p>
+                  </>
+                )}
+                <div ref={end} />
+              </section>
+            )}
+            <section className="dock">
+              {err && <p role="alert">{err}</p>}
+              <form className="composer" onSubmit={submit}>
+                <textarea
+                  ref={input}
+                  rows="2"
+                  aria-label="Message"
+                  value={q}
+                  maxLength={5000}
+                  placeholder={modes[mode][2]}
+                  disabled={busy}
+                  onChange={(e) => edit(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    )
+                      submit(e);
+                  }}
+                />
+                {mode === "agent" && (
+                  <button
+                    type="button"
+                    className="tool"
+                    disabled={busy}
+                    onClick={() => dialog("Connect tools")}
+                  >
+                    <Paperclip />
+                    {[repo, title, file?.name].filter(Boolean).join(" + ") ||
+                      "Connect tools"}
+                  </button>
+                )}
+                <div className="line">
+                  <div className="modes">
+                    {Object.entries(modes)
+                      .filter(([key]) => user || key !== "store")
+                      .map(([key, [Icon, label]]) => (
+                        <button
+                          type="button"
+                          key={key}
+                          aria-pressed={key === mode}
+                          disabled={busy}
+                          onClick={() => {
+                            switchTo(key);
+                            fail("");
+                            input.current.focus();
+                          }}
+                        >
+                          <Icon />
+                          {label}
+                        </button>
+                      ))}
+                  </div>
+                  <button
+                    className="send"
+                    aria-label="Send message"
+                    disabled={busy || !q.trim()}
+                  >
+                    <ArrowUp />
+                  </button>
+                </div>
+              </form>
+              {empty && (
+                <div className="suggest">
+                  {modes[mode][3].map((s, i) => (
+                    <button
+                      key={s}
+                      onClick={() => {
+                        edit(prompts[mode][i]);
+                        input.current.focus();
+                      }}
+                    >
+                      <ArrowUpRight />
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <small>
+                {user
+                  ? "Messages are saved to your account. Prompts and selected content may go to OpenRouter."
+                  : "Sign in to send a message. Prompts may be processed by OpenRouter."}
+              </small>
+            </section>
+          </main>
+          <dialog ref={modal}>
+            <div className="line">
+              <h2>{panel}</h2>
+              <button onClick={() => modal.current.close()} aria-label="Close">
+                <X />
+              </button>
+            </div>
+            {panel === "Connect tools" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  connect(
+                    e.target.repo.value
+                      .trim()
+                      .replace(/^https:\/\/github.com\//, "")
+                      .replace(/\/$/, ""),
+                  );
+                  modal.current.close();
+                }}
+              >
+                <label>
+                  Public GitHub repository
+                  <input
+                    name="repo"
+                    placeholder="owner/repository"
+                    defaultValue={repo}
+                    maxLength={160}
+                  />
+                </label>
+                <label>
+                  Text or code file · 12 KB
+                  <input type="file" onChange={filePick} />
+                </label>
+                {file && (
+                  <button type="button" onClick={() => attach(null)}>
+                    {file.name}
+                    <X />
+                  </button>
+                )}
+                <label>
+                  Or choose a saved note
+                  <select
+                    value={title}
+                    onChange={(e) => {
+                      note(e.target.value);
+                      attach(null);
+                    }}
+                  >
+                    <option value="">None</option>
+                    {profile.notes?.map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+                <small>
+                  Agent can read selected sources and draft changes. It cannot
+                  push commits or run shell commands. Keep secrets out of
+                  attachments.
+                </small>
+                <button className="solid">Done</button>
+              </form>
+            ) : panel === "Account" ? (
+              <>
+                <p>Signed in as {user}</p>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    act(async () => {
+                      await api("logout");
+                      location.reload();
+                    })
+                  }
+                >
+                  <LogOut />
+                  Sign out
+                </button>
+                <details>
+                  <summary>Delete account</summary>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const password = e.target.password.value;
+                      if (
+                        confirm(
+                          "Permanently delete your account, conversations and notes?",
+                        )
+                      )
+                        act(async () => {
+                          await api("close-account", { name: user, password });
+                          location.reload();
+                        });
+                    }}
+                  >
+                    <input
+                      name="password"
+                      type="password"
+                      placeholder="Current password"
+                      required
+                    />
+                    <button disabled={busy}>Delete permanently</button>
+                  </form>
+                </details>
+              </>
+            ) : panel === "Save note" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const title = e.target.title.value.trim();
+                  act(async () => {
+                    await api("save-note", { title, body: draft });
+                    await refresh();
+                    modal.current.close();
+                  });
+                }}
+              >
+                <input
+                  required
+                  name="title"
+                  placeholder="Note name"
+                  maxLength={100}
+                />
+                <textarea
+                  required
+                  rows="10"
+                  value={draft}
+                  onChange={(e) => write(e.target.value)}
+                  maxLength={12000}
+                />
+                <button className="solid">Save</button>
+              </form>
+            ) : (
+              <pre>{draft}</pre>
+            )}
+            {err && <p role="alert">{err}</p>}
+          </dialog>
+        </>
+      )}
     </>
   );
 }

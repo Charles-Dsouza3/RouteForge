@@ -228,6 +228,10 @@ async def endpoint(request):
     except TimeoutError:
         return send({"error": "The model took too long. Please retry."}, 504)
     except Exception as exc:  # noqa: BLE001
+        while isinstance(exc, BaseExceptionGroup):
+            exc = exc.exceptions[0]
+        if isinstance(exc, RuntimeError) and "429" in str(exc):
+            return send({"error": "The free model quota is busy. Try again later."}, 429)
         print("Request failed", request.path_params["action"], type(exc).__name__, flush=True)
         return send(
             {"error": "The service could not complete this request. Please retry shortly."}, 502
