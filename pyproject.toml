@@ -6,7 +6,7 @@ build-backend="setuptools.build_meta"
 name="routeforge"
 version="0.1.0"
 requires-python=">=3.11"
-dependencies=["PyMySQL[rsa]>=1.1.2,<2","PyJWT[crypto]>=2.10,<3","argon2-cffi>=25,<27","psycopg[binary]>=3.2,<4","starlette>=1,<2","uvicorn>=0.35,<1","mcp==2.3.0","sqlglot==30.40.0","typer>=0.16,<1","pydantic>=2.11,<3","httpx2>=2.18,<3","jsonschema>=4.23,<5"]
+dependencies=["certifi>=2024.7.4","PyMySQL[rsa]>=1.1.2,<2","PyJWT[crypto]>=2.10,<3","argon2-cffi>=25,<27","psycopg[binary]>=3.2,<4","starlette>=1,<2","uvicorn>=0.35,<1","mcp==2.3.0","sqlglot==30.40.0","typer>=0.16,<1","pydantic>=2.11,<3","httpx2>=2.18,<3","jsonschema>=4.23,<5"]
 
 [project.optional-dependencies]
 dev=["pytest>=8,<10","ruff>=0.12,<1"]

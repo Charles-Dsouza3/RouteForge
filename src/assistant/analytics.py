@@ -97,12 +97,13 @@ def read_table(engine, url, table):
         raise HTTPException(400, "Configure a simple table or view name.")
     try:
         if engine == "postgres":
+            import certifi
+
             db = psycopg.connect(
                 url,
                 sslmode="verify-full",
-                sslrootcert="system",
+                sslrootcert=certifi.where(),
                 connect_timeout=8,
-                options="-c default_transaction_read_only=on -c statement_timeout=10000",
             )
         else:
             import ssl
@@ -124,6 +125,9 @@ def read_table(engine, url, table):
         with closing(db), db.cursor() as c:
             if engine == "mysql":
                 c.execute("START TRANSACTION READ ONLY")
+            else:
+                c.execute("SET TRANSACTION READ ONLY")
+                c.execute("SET LOCAL statement_timeout = 10000")
             c.execute(f"SELECT * FROM {table} LIMIT 10001")
             data = [[d[0] for d in c.description]]
             size = 0
@@ -136,7 +140,29 @@ def read_table(engine, url, table):
             return {"data": data}
     except HTTPException:
         raise
-    except Exception:  # noqa: BLE001 - never expose driver details
+    except Exception as exc:  # noqa: BLE001 - never expose driver details
+        category = next(
+            (
+                tag
+                for tag in [
+                    "certificate",
+                    "password authentication",
+                    "timeout",
+                    "not supported",
+                    "does not exist",
+                    "permission denied",
+                    "could not translate",
+                    "ssl",
+                    "refused",
+                    "connection closed",
+                    "endpoint",
+                    "read-only",
+                ]
+                if tag in str(exc).lower()
+            ),
+            "other",
+        )
+        print("Snapshot driver", engine, type(exc).__name__, category, flush=True)
         raise HTTPException(
             502, "Database unavailable. Check the view, TLS and read-only credentials."
         ) from None
