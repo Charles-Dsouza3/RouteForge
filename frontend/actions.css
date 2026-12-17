@@ -1,0 +1,157 @@
+dialog:has(.desk) {
+  width: min(600px, 94vw);
+  max-height: 90dvh;
+}
+.desk,
+.desk fieldset:not([hidden]),
+.notice,
+.desk dl {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.desk fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.desk button {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.desk .line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.desk .line input {
+  min-width: 110px;
+  flex: 1;
+}
+.desk .solid {
+  justify-content: center;
+  padding: 12px;
+}
+.desk small,
+.desk dt {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.desk small[role="alert"] {
+  color: var(--em);
+}
+.notice,
+.proof,
+.desk dl {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  margin: 0;
+  padding: 16px;
+}
+.desk dd,
+.notice p {
+  margin: 0;
+}
+.desk dt {
+  font-size: 12px;
+  margin-bottom: -10px;
+}
+.desk textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.desk .editor,
+.proof {
+  font:
+    13px/1.6 "IBM Plex Mono",
+    monospace;
+  tab-size: 2;
+}
+.proof,
+.results {
+  max-height: 40dvh;
+  overflow: auto;
+}
+.proof .added {
+  background: #39a66538;
+}
+.proof .removed {
+  background: #fd704838;
+}
+.results button {
+  display: block;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line);
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+.results svg {
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.results button:hover {
+  background: var(--tint);
+}
+.results small,
+.results span,
+.results b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.results span {
+  font-size: 13px;
+}
+.desk button:disabled {
+  opacity: 0.55;
+}
+.desk button:not(.solid):hover {
+  color: var(--em);
+}
+@media (max-width: 560px) {
+  dialog:has(.desk) {
+    padding: 16px;
+  }
+  .desk button {
+    white-space: normal;
+  }
+  .code .actions,
+  .actions {
+    flex-wrap: wrap;
+  }
+}
+
+.modelmenu {
+  overflow-y: auto;
+  max-height: min(70dvh, 560px);
+}
+.modelmenu button:disabled {
+  opacity: 0.56;
+}
+.mediaTools {
+  display: flex;
+  gap: 16px;
+  padding: 4px 4px 12px;
+}
+.mediaTools button {
+  font-size: 13px;
+  color: var(--muted);
+}
+.mediaTools button:hover {
+  color: var(--em);
+}
+.mediaTools svg {
+  width: 15px;
+}
+@media (max-width: 500px) {
+  .pick > button {
+    max-width: 110px;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 12px;
+  }
+}

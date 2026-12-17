@@ -24,12 +24,17 @@ import {
 
 export const models = [
   ["auto", "Auto", "Chooses a model for each question"],
+  ["qwen", "Qwen 3.8 27B", "Groq · fast responses"],
+  ["ultra", "Nemotron 3 Ultra", "OpenRouter · complex reasoning"],
+  ["oss", "GPT-OSS 120B", "Groq · fast reasoning"],
+  ["flint", "Flint 1.1", "OpenRouter · coding"],
+  ["vision", "Nemotron Super VL", "OpenRouter · vision and text"],
   ["gemma", "Gemma 4 26B", "Google · quick answers"],
   ["glm", "GLM 5.3", "Z.ai · complex tasks"],
   ["nemotron", "Nemotron Lightning", "NVIDIA · coding and analysis"],
   ["gemma31", "Gemma 4 31B", "Google · general reasoning"],
 ];
-export function ModelPicker({ value, choose, busy }) {
+export function ModelPicker({ value, choose, busy, providers, media }) {
   const [open, set] = useState(false),
     ref = useRef();
   useEffect(() => {
@@ -56,11 +61,30 @@ export function ModelPicker({ value, choose, busy }) {
       </button>
       {open && (
         <div className="modelmenu">
+          <button
+            onClick={() => {
+              set(false);
+              media("Read document");
+            }}
+          >
+            <FileText />
+            Read document or image
+          </button>
+          <button
+            onClick={() => {
+              set(false);
+              media("Create image");
+            }}
+          >
+            Create image{" "}
+            <small>{providers?.cloudflare ? "FLUX" : "Setup required"}</small>
+          </button>
           <small>Model for next message</small>
           {models.map(([key, name, desc]) => (
             <button
               type="button"
               key={key}
+              disabled={desc.startsWith("Groq") && !providers?.groq}
               onClick={() => {
                 choose(key);
                 set(false);
@@ -68,7 +92,12 @@ export function ModelPicker({ value, choose, busy }) {
             >
               <div>
                 {name}
-                <small>{desc}</small>
+                <small>
+                  {desc}
+                  {desc.startsWith("Groq") && !providers?.groq
+                    ? " · Setup required"
+                    : ""}
+                </small>
               </div>
               {key === value && <Check />}
             </button>
@@ -326,11 +355,12 @@ export function Sidebar({
 }
 
 const links = {
-  gmail: [Mail, "Gmail", "Message headers and previews"],
+  github: [GitBranch, "GitHub", "Private repos, files and commits"],
+  gmail: [Mail, "Gmail", "Search, read and send"],
   calendar: [Calendar, "Google Calendar", "Upcoming events"],
-  linkedin: [Linkedin, "LinkedIn", "Basic profile only"],
+  linkedin: [Linkedin, "LinkedIn", "Profile and company lookup"],
 };
-export function Connections({ api, select }) {
+export function Connections({ api, select, launch }) {
   const [state, set] = useState({}),
     [name, pick] = useState(""),
     [data, items] = useState([]),
@@ -373,7 +403,8 @@ export function Connections({ api, select }) {
             disabled={busy || !state[k]}
             onClick={() => {
               search("");
-              if (state[k] === "available")
+              if (k !== "calendar") launch({ app: k });
+              else if (state[k] === "available")
                 act(async () => {
                   const { url } = await api("connect", { provider: k });
                   location.assign(url);
@@ -392,8 +423,8 @@ export function Connections({ api, select }) {
       ))}
       {name && state[name] === "setup" && (
         <div className="hint">
-          This server still needs {name === "linkedin" ? "LinkedIn" : "Google"}{" "}
-          OAuth credentials. You can attach a text export instead.
+          This server still needs {"Google"} OAuth credentials. You can attach a
+          text export instead.
           <a
             href="https://github.com/Charles-Dsouza3/RouteForge/blob/main/CONNECTIONS.md"
             target="_blank"
@@ -428,8 +459,8 @@ export function Connections({ api, select }) {
             </div>
           )}
           <small>
-            Select one item to attach. It goes to OpenRouter when you send your
-            prompt.
+            Select one item to attach. It goes to AI providers when you send
+            your prompt.
           </small>
           {data.map((text, i) => (
             <button
@@ -462,7 +493,7 @@ export function Connections({ api, select }) {
       {busy && <small>Loading…</small>}
       {error && <small role="alert">{error}</small>}
       <h3>
-        <GitBranch /> GitHub & files
+        <GitBranch /> Repository & files
       </h3>
     </section>
   );

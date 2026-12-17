@@ -38,6 +38,9 @@ import {
   models,
 } from "./Workspace";
 import "./workspace.css";
+import Media from "./Media";
+import { Tools, appNames, intent } from "./Actions";
+const Launch = React.createContext(null);
 
 async function api(action, body = {}) {
   const response = await fetch("/api/" + action, {
@@ -315,6 +318,7 @@ function CopyText({ text }) {
   );
 }
 function Code({ children }) {
+  const launch = React.useContext(Launch);
   const text = String(children.props.children);
   const [editing, setEditing] = useState(false);
   const [body, update] = useState(text);
@@ -338,6 +342,10 @@ function Code({ children }) {
           {editing ? "Finish editing" : "Edit"}
         </button>
         <CopyText text={body} />
+        <button onClick={() => launch({ app: "github", code: body })}>
+          <GitBranch />
+          GitHub
+        </button>
         <a
           href={"data:text/plain;charset=utf-8," + encodeURIComponent(body)}
           download={"routeforge." + ext}
@@ -365,6 +373,7 @@ function Code({ children }) {
   );
 }
 function Message({ m, save }) {
+  const launch = React.useContext(Launch);
   const url = "data:text/plain;charset=utf-8," + encodeURIComponent(m.content);
   return m.role === "user" ? (
     <div className="bubble">{m.content}</div>
@@ -392,6 +401,13 @@ function Message({ m, save }) {
       </small>
       <div className="actions">
         <CopyText text={m.content} />
+        <button
+          onClick={() =>
+            launch({ app: "gmail", compose: true, body: m.content })
+          }
+        >
+          Email
+        </button>
         <button onClick={() => save(m.content)}>
           <FileText />
           Save note
@@ -424,6 +440,7 @@ function App() {
     [err, fail] = useState(""),
     [drawer, toggle] = useState(wide),
     [paused, pause] = useState(false);
+  const [seed, init] = useState({});
   const [repo, connect] = useState(""),
     [title, note] = useState(""),
     [file, attach] = useState(null),
@@ -464,7 +481,8 @@ function App() {
     if (result) {
       window.history.replaceState({}, "", location.pathname);
       switchTo("agent");
-      dialog("Connect tools");
+      if (Object.hasOwn(appNames, result)) launch({ app: result });
+      else dialog("Connect tools");
       if (["cancelled", "failed"].includes(result))
         fail("Connection was not completed. You can retry.");
     }
@@ -475,6 +493,18 @@ function App() {
       Boolean(drawer && user && !auth),
     );
   }, [drawer, user, auth]);
+  function launch(data) {
+    init({ repo, ...data });
+    dialog(appNames[data.app]);
+  }
+  function source(name, body, prompt) {
+    switchTo("agent");
+    connect("");
+    note("");
+    attach({ name, body: body.slice(0, 12000) });
+    edit(prompt);
+    modal.current.close();
+  }
   function dialog(p) {
     if (!user) return show("login");
     fail("");
@@ -505,6 +535,37 @@ function App() {
     e.preventDefault();
     if (!user) return show("login");
     if (!q.trim() || busy) return;
+    if (
+      mode === "chat" &&
+      /^(?:please )?(?:draw|(?:generate|create|make) (?:an? )?(?:image|picture|illustration|photo)\b)/i.test(
+        q,
+      )
+    )
+      return dialog("Create image");
+    if (
+      mode === "chat" &&
+      /^(?:scan|extract|read|analyze) (?:this |an? |my )?(?:pdf|document|image|screenshot)\b/i.test(
+        q,
+      )
+    )
+      return dialog("Read document");
+    const action = mode !== "store" && intent(q);
+    if (action) return launch(action);
+    const url = q
+      .match(/https:\/\/github\.com\/([\w-]+\/[\w.-]+)/)?.[1]
+      ?.replace(/\.git$|\.$/, "");
+    if (
+      url &&
+      !repo &&
+      /explain|understand|review|summari[sz]e|inspect/i.test(q)
+    ) {
+      switchTo("agent");
+      connect(url);
+      fail(
+        "Repository selected. Send again to share its contents with OpenRouter or Groq.",
+      );
+      return;
+    }
     if (mode === "agent" && !repo && !title && !file)
       return dialog("Connect tools");
     wait(true);
@@ -553,7 +614,15 @@ function App() {
             <img width="31" src="/mark.svg" alt="" />
             RouteForge
           </button>
-          {user && <ModelPicker busy={busy} value={model} choose={choose} />}
+          {user && (
+            <ModelPicker
+              providers={profile.providers}
+              media={dialog}
+              busy={busy}
+              value={model}
+              choose={choose}
+            />
+          )}
         </div>
         <div className="right">
           <Theme />
@@ -681,22 +750,24 @@ function App() {
                   {mode === "chat"
                     ? "Ask a question, work through an idea, or switch to Agent for a task."
                     : mode === "agent"
-                      ? "Review code, draft a patch, or work from an attached file."
+                      ? "Explore a repository, check Gmail, or analyze a profile."
                       : "Ask about products, orders and customers in the sample dataset."}
                 </p>
               </section>
             ) : (
               <section className="messages">
-                {messages.map((m, i) => (
-                  <Message
-                    m={m}
-                    key={i}
-                    save={(text) => {
-                      write(text.slice(0, 12000));
-                      dialog("Save note");
-                    }}
-                  />
-                ))}
+                <Launch.Provider value={launch}>
+                  {messages.map((m, i) => (
+                    <Message
+                      m={m}
+                      key={i}
+                      save={(text) => {
+                        write(text.slice(0, 12000));
+                        dialog("Save note");
+                      }}
+                    />
+                  ))}
+                </Launch.Provider>
                 {busy && (
                   <>
                     <div className="bubble">{q}</div>
@@ -731,6 +802,26 @@ function App() {
                       submit(e);
                   }}
                 />
+                {user && mode === "chat" && (
+                  <div className="mediaTools">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => dialog("Read document")}
+                    >
+                      <Paperclip />
+                      Image or PDF
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => dialog("Create image")}
+                    >
+                      <Plus />
+                      Create image
+                    </button>
+                  </div>
+                )}
                 {mode === "agent" && (
                   <button
                     type="button"
@@ -791,19 +882,61 @@ function App() {
               )}
               <small>
                 {user
-                  ? "Messages are saved to your account. Prompts and selected content may go to OpenRouter."
-                  : "Sign in to send a message. Prompts may be processed by OpenRouter."}
+                  ? "Messages are saved to your account. Prompts and selected content may go to OpenRouter or Groq."
+                  : "Sign in to send a message. Prompts may be processed by OpenRouter or Groq."}
               </small>
             </section>
           </main>
-          <dialog ref={modal}>
+          <dialog
+            ref={modal}
+            onClose={() => {
+              open("");
+              init({});
+            }}
+          >
             <div className="line">
               <h2>{panel}</h2>
               <button onClick={() => modal.current.close()} aria-label="Close">
                 <X />
               </button>
             </div>
-            {panel === "Connect tools" ? (
+            {["Create image", "Read document"].includes(panel) ? (
+              <Media
+                image={panel === "Create image"}
+                available={
+                  profile.providers?.[
+                    panel === "Create image" ? "cloudflare" : "openrouter"
+                  ]
+                }
+                api={api}
+                initial={q}
+                save={async (r) => {
+                  reset();
+                  id(r.chat);
+                  list(r.turn);
+                  modal.current.close();
+                  await refresh();
+                }}
+              />
+            ) : Object.values(appNames).includes(panel) ? (
+              <Tools
+                key={panel}
+                api={api}
+                seed={seed}
+                back={() => open("Connect tools")}
+                attach={source}
+                explain={(name) => {
+                  switchTo("agent");
+                  attach(null);
+                  note("");
+                  connect(name);
+                  edit(
+                    "Explain this repository, its architecture, entry points and how to get started. Cite the files you inspected.",
+                  );
+                  modal.current.close();
+                }}
+              />
+            ) : panel === "Connect tools" ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -817,6 +950,7 @@ function App() {
                 }}
               >
                 <Connections
+                  launch={launch}
                   api={api}
                   select={(v) => {
                     attach(v);
@@ -825,7 +959,7 @@ function App() {
                   }}
                 />
                 <label>
-                  Public GitHub repository
+                  GitHub repository · connect above for private access
                   <input
                     name="repo"
                     placeholder="owner/repository"
@@ -859,9 +993,9 @@ function App() {
                   </select>
                 </label>
                 <small>
-                  Agent can read selected sources and draft changes. It cannot
-                  push commits or run shell commands. Keep secrets out of
-                  attachments.
+                  Selected sources can go to OpenRouter or Groq. Keep secrets
+                  out of attachments. Use GitHub above to review a commit or
+                  Gmail to send a message.
                 </small>
                 <button className="solid">Done</button>
               </form>

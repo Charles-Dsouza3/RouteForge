@@ -12,6 +12,7 @@
     "@fontsource/instrument-serif": "5.2.7",
     "animejs": "4.2.2",
     "lucide-react": "0.544.0",
+    "pdfjs-dist": "^5.7.284",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-markdown": "^10.1.0",
