@@ -2,7 +2,7 @@
 
 [Open RouteForge](https://routeforge-pied.vercel.app) · [Service status](https://routeforge-api-szzu.onrender.com/api/health)
 
-RouteForge combines conversational chat, a tool-enabled coding assistant and guarded store analytics. The web app and the local Python CLI have different permissions.
+RouteForge requires Python 3.11 or newer. It combines conversational chat, a tool-enabled coding assistant and guarded store analytics. The web app and the local Python CLI have different permissions.
 
 ## Web app
 
