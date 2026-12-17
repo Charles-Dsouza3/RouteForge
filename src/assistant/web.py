@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from assistant import analytics
 from assistant import connections as apps
 from assistant import google_login as google
 from assistant import workspace as ws
@@ -63,7 +64,16 @@ async def lifespan(app):
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     async with http.AsyncClient(timeout=35, trust_env=False) as client:
-        yield {"client": client}
+        check = (
+            asyncio.create_task(analytics.probe(client))
+            if os.getenv("ANALYST_CHECK_DEMOS") == "1"
+            else None
+        )
+        try:
+            yield {"client": client}
+        finally:
+            if check:
+                check.cancel()
 
 
 def send(data, status=200):
@@ -225,9 +235,11 @@ async def dispatch(request):
         )
         return response
     user = await asyncio.to_thread(ws.identity, request.cookies.get(ws.COOKIE), action == "logout")
+    access = analytics.allowed(sid, request.cookies.get(analytics.DEMO_COOKIE))
     if action == "logout":
         apps.forget(sid)
         response = send({})
+        response.delete_cookie(analytics.DEMO_COOKIE, secure=True, httponly=True)
         response.delete_cookie(ws.COOKIE, secure=True, httponly=True)
         return response
     if action == "session":
@@ -235,6 +247,7 @@ async def dispatch(request):
             {
                 **(await asyncio.to_thread(ws.listing, user) if user else {"user": None}),
                 "providers": capabilities(),
+                "demoAccess": bool(user and access),
             }
         )
     if not user:
@@ -246,6 +259,7 @@ async def dispatch(request):
         await asyncio.to_thread(ws.close_account, user, login.password)
         apps.forget(sid)
         response = send({})
+        response.delete_cookie(analytics.DEMO_COOKIE, secure=True, httponly=True)
         response.delete_cookie(ws.COOKIE, secure=True, httponly=True)
         return response
     if action == "tool":
@@ -254,7 +268,15 @@ async def dispatch(request):
     if action == "snapshot":
         limit(recent, 10)
         async with slots:
-            return send(await asyncio.to_thread(snapshot, user, Source.model_validate_json(buf)))
+            source = Source.model_validate_json(buf)
+            if not source.code:
+                if not access:
+                    raise HTTPException(
+                        403,
+                        "Sign out and sign back in with the authorized Google account to load demo data.",
+                    )
+                return send(await analytics.demo(source.engine, request.state.client))
+            return send(await asyncio.to_thread(snapshot, user, source))
     p = RequestData.model_validate_json(buf)
     if action == "analysis":
         limit(recent, 10)

@@ -19,7 +19,7 @@ def test_google_callback(monkeypatch):
         def start():
             url = c.post("/api/google-start", json={"purpose": "login"}).json()["url"]
             q = parse_qs(urlsplit(url).query)
-            assert q["scope"] == ["openid profile"] and "private" not in url
+            assert q["scope"] == ["openid profile email"] and "private" not in url
             return q["state"][0]
 
         state = start()

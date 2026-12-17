@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse
 
 from . import workspace as ws
+from .analytics import grant
 from .connections import CALLBACK, GOOGLE, credentials, forget
 
 COOKIE = "__Host-rf-google"
@@ -83,7 +84,7 @@ def begin(send, sid, purpose):
             {
                 "client_id": client.strip(),
                 "redirect_uri": CALLBACK,
-                "scope": "openid" if purpose == "delete" else "openid profile",
+                "scope": "openid" if purpose == "delete" else "openid profile email",
                 "state": state,
                 "nonce": nonce,
                 "response_type": "code",
@@ -144,6 +145,7 @@ async def finish(request, sid):
         if purpose == "login":
             token, _ = await asyncio.to_thread(ws.google_account, sub, details)
             response = back()
+            grant(response, claims, ws.digest(token))
             response.set_cookie(
                 ws.COOKIE, token, max_age=604800, secure=True, httponly=True, samesite="lax"
             )

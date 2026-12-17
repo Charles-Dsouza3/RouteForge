@@ -258,7 +258,7 @@ function Chart({ values, type }) {
     </div>
   );
 }
-export default function Analyst({ api, model, back }) {
+export default function Analyst({ api, model, back, demoAccess }) {
   const worker = useRef(),
     file = useRef(),
     picker = useRef(),
@@ -431,7 +431,9 @@ export default function Analyst({ api, model, back }) {
           <section>
             <h3>Read-only snapshot</h3>
             <p>
-              Use a source configured for your account on Render.{" "}
+              {demoAccess
+                ? "Demo access active. PostgreSQL contains subscriptions and MySQL contains orders. Leave the optional code blank to load the demo."
+                : "For demo access, sign out and sign in with the authorized Google account. Other sources require a separate access code."}{" "}
               <a
                 href="https://github.com/Charles-Dsouza3/RouteForge/blob/main/ANALYST.md"
                 target="_blank"
@@ -453,7 +455,11 @@ export default function Analyst({ api, model, back }) {
                 type="password"
                 autoComplete="off"
                 aria-label="Source access code"
-                placeholder="Source access code"
+                placeholder={
+                  demoAccess
+                    ? "Optional custom source code"
+                    : "Source access code"
+                }
                 value={code}
                 onChange={(e) => secret(e.target.value)}
               />

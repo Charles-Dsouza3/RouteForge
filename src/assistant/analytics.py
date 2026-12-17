@@ -1,5 +1,6 @@
 """Schema-only AI planning and bounded snapshots from operator-approved data sources."""
 
+import asyncio
 import hmac
 import json
 import os
@@ -8,6 +9,7 @@ from contextlib import closing
 from typing import Literal
 from urllib.parse import unquote, urlsplit
 
+import httpx2
 import psycopg
 from pydantic import BaseModel, Field, ValidationError
 from starlette.exceptions import HTTPException
@@ -87,10 +89,14 @@ def snapshot(user, source):
         raise HTTPException(
             403, "Source unavailable for this account. Check Render setup and access code."
         )
+    return read_table(source.engine, url, table)
+
+
+def read_table(engine, url, table):
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", table):
         raise HTTPException(400, "Configure a simple table or view name.")
     try:
-        if source.engine == "postgres":
+        if engine == "postgres":
             db = psycopg.connect(
                 url,
                 sslmode="verify-full",
@@ -116,7 +122,7 @@ def snapshot(user, source):
                 cursorclass=pymysql.cursors.SSCursor,
             )
         with closing(db), db.cursor() as c:
-            if source.engine == "mysql":
+            if engine == "mysql":
                 c.execute("START TRANSACTION READ ONLY")
             c.execute(f"SELECT * FROM {table} LIMIT 10001")
             data = [[d[0] for d in c.description]]
@@ -134,3 +140,68 @@ def snapshot(user, source):
         raise HTTPException(
             502, "Database unavailable. Check the view, TLS and read-only credentials."
         ) from None
+
+
+DEMO_COOKIE = "__Host-rf-analytics"
+
+
+def signature(sid):
+    key = os.getenv("ANALYST_SIGNING_KEY", "")
+    owner = os.getenv("ANALYST_GOOGLE_OWNER", "").lower()
+    if len(key) < 32 or not owner or not sid:
+        return ""
+    return hmac.digest(key.encode(), (owner + "|" + sid).encode(), "sha256").hex()
+
+
+def allowed(sid, cookie):
+    expected = signature(sid)
+    return bool(expected and cookie and hmac.compare_digest(expected.encode(), cookie.encode()))
+
+
+def grant(response, claims, sid):
+    owner = os.getenv("ANALYST_GOOGLE_OWNER", "").lower()
+    if (
+        claims.get("email_verified") is True
+        and claims.get("email", "").lower() == owner
+        and signature(sid)
+    ):
+        response.set_cookie(
+            DEMO_COOKIE, signature(sid), max_age=604800, secure=True, httponly=True, samesite="lax"
+        )
+
+
+async def demo(engine, client):
+    if engine == "postgres":
+        return await asyncio.to_thread(
+            read_table, "postgres", os.environ["ANALYST_DEMO_POSTGRES_URL"], "subscriptions"
+        )
+    try:
+        url = os.environ["ANALYST_DEMO_MYSQL_ENDPOINT"]
+        if not re.fullmatch(r"https://[a-z0-9-]+[.]onrender[.]com/snapshot", url):
+            raise ValueError
+        for attempt in range(3):
+            r = await client.post(
+                url,
+                headers={"Authorization": "Bearer " + os.environ["ANALYST_DEMO_MYSQL_KEY"]},
+                timeout=65,
+                follow_redirects=False,
+            )
+            if r.status_code not in (502, 503, 504) or attempt == 2:
+                break
+            await asyncio.sleep(3)
+        r.raise_for_status()
+        data = r.json()["data"]
+        if len(data) != 366 or data[0] != ["order_date", "region", "channel", "units", "sales"]:
+            raise ValueError
+        return {"data": data}
+    except (httpx2.HTTPError, KeyError, ValueError, TypeError, IndexError):
+        raise HTTPException(503, "MySQL demo is waking up. Retry in a minute.") from None
+
+
+async def probe(client):
+    for engine in ("postgres", "mysql"):
+        try:
+            snapshot_data = await demo(engine, client)
+            print("Demo check", engine, len(snapshot_data["data"]) - 1, flush=True)
+        except (HTTPException, KeyError):
+            print("Demo check", engine, "unavailable", flush=True)

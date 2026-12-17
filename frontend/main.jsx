@@ -761,7 +761,12 @@ function App() {
           )}
           {user && mode === "store" ? (
             <React.Suspense fallback={<main>Loading Data Analyst…</main>}>
-              <Analyst api={api} model={model} back={() => switchTo("chat")} />
+              <Analyst
+                demoAccess={profile.demoAccess}
+                api={api}
+                model={model}
+                back={() => switchTo("chat")}
+              />
             </React.Suspense>
           ) : (
             <main className={empty ? "home" : "thread"}>

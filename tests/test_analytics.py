@@ -56,3 +56,22 @@ def test_source_isolation(monkeypatch):
         with pytest.raises(HTTPException) as e:
             snapshot(owner, Source(engine="postgres", code=code))
         assert e.value.status_code == status
+
+
+def test_demo_is_session_bound(monkeypatch):
+    from http.cookies import SimpleCookie
+
+    from starlette.responses import Response
+
+    from assistant.analytics import DEMO_COOKIE, allowed, grant
+
+    monkeypatch.setenv("ANALYST_GOOGLE_OWNER", "owner@example.com")
+    monkeypatch.setenv("ANALYST_SIGNING_KEY", "x" * 40)
+    for email, verified in [("other@example.com", True), ("owner@example.com", False)]:
+        r = Response()
+        grant(r, {"email": email, "email_verified": verified}, "a")
+        assert "set-cookie" not in r.headers
+    r = Response()
+    grant(r, {"email": "owner@example.com", "email_verified": True}, "a")
+    value = SimpleCookie(r.headers["set-cookie"])[DEMO_COOKIE].value
+    assert allowed("a", value) and not allowed("b", value) and not allowed("a", "")
