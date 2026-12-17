@@ -114,7 +114,7 @@ async def run(request: Request):
                 result = await ask(q, session, request.state.tools)
     except TimeoutError:
         return error("The model took too long. Try a shorter question.", 504)
-    except Exception:
+    except Exception:  # noqa: BLE001 - keep upstream details out of public errors
         return error("No verified answer returned. Try a different tier or a replay example.", 502)
     return JSONResponse(
         {

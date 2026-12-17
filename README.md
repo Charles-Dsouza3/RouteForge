@@ -2,6 +2,16 @@
 
 A Python 3.11+ CLI for asking questions across notes, GitHub and Gmail, or querying a small SQLite store. The router chooses a model tier for each request. The host keeps authority over which tools and SQL may run.
 
+[Open the playground](https://routeforge-pied.vercel.app) · [API health](https://routeforge-api-szzu.onrender.com/api/health)
+
+## Web playground
+
+The React client on Vercel proxies /api to a single Render worker. Replay is the default. It runs real read-only queries and fixture MCP tools from scripted examples. When a server key is configured, select Replay to switch to Live for custom prompts. Live model access is public and shares one free quota. The five-request-per-minute limit applies across the worker and resets on restart. A request can make multiple model calls. No personal mail, private repositories or writable tools are connected.
+
+For local development install the Python project as below. From the repository root run `python -m uvicorn assistant.web:app`. In another terminal run `cd frontend`, `npm ci` and `npm run dev` with Node 22.12 or newer. Use `npm run build` to produce frontend/dist.
+
+For live mode configure OPENROUTER_SMALL and OPENROUTER_BIG with free tool-capable IDs and store OPENROUTER_API_KEY only in the backend environment. Never put credentials in Vite variables. Production deployments are manual. Render uses the repository root and Vercel uses frontend/.
+
 ## First run
 
 Run commands from this checkout's root. Data, tests and reports are relative to the current directory. In PowerShell use the following commands.
