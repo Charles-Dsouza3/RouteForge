@@ -22,6 +22,7 @@ from assistant import google_login as google
 from assistant import workspace as ws
 from assistant.actions import operate
 from assistant.agent_tools import perform
+from assistant.analytics import Column, Source, plan, snapshot
 from assistant.models import Router, capabilities, generate, multimodal
 from eval.replay import SQL, Replay
 from sql_agent.agent import answer
@@ -45,6 +46,7 @@ class RequestData(BaseModel):
     model: Literal[
         "auto", "qwen", "oss", "ultra", "vision", "flint", "gemma", "glm", "nemotron", "gemma31"
     ] = "auto"
+    columns: list[Column] = Field(default_factory=list, max_length=80)
     pages: list[str] = Field(default_factory=list, max_length=4)
     provider: Literal["gmail", "calendar", "linkedin", "github"] = "gmail"
     repo: str = Field(default="", max_length=160)
@@ -249,7 +251,15 @@ async def dispatch(request):
     if action == "tool":
         limit(tool_calls, 120)
         return send(await operate(sid, buf, request.state.client))
+    if action == "snapshot":
+        limit(recent, 10)
+        async with slots:
+            return send(await asyncio.to_thread(snapshot, user, Source.model_validate_json(buf)))
     p = RequestData.model_validate_json(buf)
+    if action == "analysis":
+        limit(recent, 10)
+        async with slots, asyncio.timeout(65):
+            return send(await plan(p, request.state.client))
     if action == "connections":
         return send(apps.status(sid))
     if action == "connect":
