@@ -23,3 +23,28 @@ def test_public_routes(monkeypatch):
         assert "15,000" in r.text and "SELECT" not in r.text and "sql" not in r.text
         assert run("DROP TABLE orders").status_code == 400
         assert run("x" * 80000).status_code == 413
+
+
+def test_scoped_repository_file():
+    import asyncio
+
+    import httpx2 as http
+
+    from assistant.agent_tools import perform
+    from llm.providers import Reply
+
+    def fetch(request):
+        assert str(request.url) == "https://raw.githubusercontent.com/demo/project/HEAD/README.md"
+        assert "Authorization" not in request.headers
+        return http.Response(200, text="Python 3.11 required")
+
+    async def reply(messages):
+        assert "Python 3.11 required" in messages[-1]["content"]
+        return Reply(content="Use Python 3.11.")
+
+    async def run():
+        async with http.AsyncClient(transport=http.MockTransport(fetch)) as client:
+            result = await perform(client, reply, "Read the README", "demo/project", "")
+            assert result == ("Use Python 3.11.", ["Repository file"])
+
+    asyncio.run(run())

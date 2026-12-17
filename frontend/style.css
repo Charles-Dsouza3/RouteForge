@@ -654,3 +654,16 @@ dialog label {
     display: block;
   }
 }
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 76px);
+}
+.thread .dock {
+  margin-top: auto;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+@media (max-width: 640px) {
+  .thread { min-height: calc(100dvh - 64px); }
+}
