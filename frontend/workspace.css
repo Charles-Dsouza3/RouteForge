@@ -141,6 +141,9 @@ body {
   overflow-wrap: anywhere;
 }
 .foot .avatar {
+  display: grid;
+  place-items: center;
+  line-height: 1;
   width: 32px;
   height: 32px;
 }
@@ -305,4 +308,46 @@ body {
   .right:has(.avatar) > button[title] {
     display: none;
   }
+}
+.google button {
+  border: 1px solid #747775;
+  border-radius: 10px;
+  background: #fff;
+  color: #1f1f1f;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  font:
+    500 14px Arial,
+    sans-serif;
+  gap: 12px;
+}
+.google button:hover {
+  background: #f1f5fc;
+  color: #1f1f1f;
+}
+.google button svg {
+  width: 20px;
+  height: 20px;
+}
+.google input,
+dialog details {
+  margin: 14px 0;
+}
+.separator {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.separator:before,
+.separator:after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.auth-form {
+  gap: 13px;
 }

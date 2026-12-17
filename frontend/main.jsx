@@ -110,6 +110,73 @@ function Theme() {
     </div>
   );
 }
+function GoogleButton({ purpose = "login", children }) {
+  const [error, fail] = useState(""),
+    [busy, wait] = useState(false),
+    [secret, setSecret] = useState("");
+  async function start() {
+    let password = "";
+    if (purpose === "link") {
+      password = secret;
+      if (!password) return;
+    }
+    if (
+      purpose === "delete" &&
+      !confirm(
+        "Delete this account and all conversations and notes after Google verification?",
+      )
+    )
+      return;
+    wait(true);
+    try {
+      const { url } = await api("google-start", { purpose, password });
+      location.assign(url);
+    } catch (e) {
+      fail(e.message);
+      wait(false);
+    }
+  }
+  return (
+    <div className="google">
+      {purpose === "link" && (
+        <input
+          type="password"
+          autoComplete="current-password"
+          aria-label="Current password to link Google"
+          placeholder="Current RouteForge password"
+          value={secret}
+          onChange={(e) => setSecret(e.target.value)}
+        />
+      )}
+      <button
+        type="button"
+        disabled={busy || (purpose === "link" && !secret)}
+        onClick={start}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            fill="#4285F4"
+            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.76 3.27-8.09Z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 23c2.97 0 5.46-.98 7.29-2.66l-3.57-2.76c-.99.66-2.25 1.05-3.72 1.05-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88Z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 5.37c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.6 10.6 0 0 0 12 1 11 11 0 0 0 2.15 7.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"
+          />
+        </svg>
+        {busy ? "Opening Google…" : children}
+      </button>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
 function Auth({ initial, done, exit }) {
   const [reg, set] = useState(initial === "signup"),
     [changed, change] = useState(false),
@@ -160,6 +227,10 @@ function Auth({ initial, done, exit }) {
       ))}
       <form className="auth-form" key={String(reg)} onSubmit={submit}>
         <h2>{reg ? "Create account" : "Welcome back"}</h2>
+        <GoogleButton>
+          {reg ? "Sign up with Google" : "Sign in with Google"}
+        </GoogleButton>
+        <div className="separator">or</div>
         <label>
           Username
           <input
@@ -356,6 +427,19 @@ function App() {
     end = useRef();
   const refresh = async () => set(await api("session"));
   useEffect(() => {
+    const result = new URLSearchParams(location.search).get("google");
+    if (result) {
+      window.history.replaceState({}, "", "/");
+      if (result !== "linked")
+        fail(
+          {
+            taken: "That Google account already has a RouteForge workspace.",
+            cancelled: "Google sign-in cancelled.",
+            expired: "Sign-in expired. Please try again.",
+            mismatch: "Choose the Google account linked to this workspace.",
+          }[result] || "Google could not verify this login. Please try again.",
+        );
+    }
     refresh().catch(() =>
       fail("Could not load your session. Refresh to retry."),
     );
@@ -775,6 +859,20 @@ function App() {
             ) : panel === "Account" ? (
               <>
                 <p>Signed in as {user}</p>
+                {profile.googleLinked ? (
+                  <p>Google linked</p>
+                ) : (
+                  <details>
+                    <summary>Link Google account</summary>
+                    <small>
+                      Keep your existing conversations when signing in with
+                      Google.
+                    </small>
+                    <GoogleButton purpose="link">
+                      Link Google account
+                    </GoogleButton>
+                  </details>
+                )}
                 <button
                   disabled={busy}
                   onClick={() =>
@@ -789,29 +887,38 @@ function App() {
                 </button>
                 <details>
                   <summary>Delete account</summary>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const password = e.target.password.value;
-                      if (
-                        confirm(
-                          "Permanently delete your account, conversations and notes?",
+                  {profile.googleOnly ? (
+                    <GoogleButton purpose="delete">
+                      Verify with Google to delete
+                    </GoogleButton>
+                  ) : (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const password = e.target.password.value;
+                        if (
+                          confirm(
+                            "Permanently delete your account, conversations and notes?",
+                          )
                         )
-                      )
-                        act(async () => {
-                          await api("close-account", { name: user, password });
-                          location.reload();
-                        });
-                    }}
-                  >
-                    <input
-                      name="password"
-                      type="password"
-                      placeholder="Current password"
-                      required
-                    />
-                    <button disabled={busy}>Delete permanently</button>
-                  </form>
+                          act(async () => {
+                            await api("close-account", {
+                              name: user,
+                              password,
+                            });
+                            location.reload();
+                          });
+                      }}
+                    >
+                      <input
+                        name="password"
+                        type="password"
+                        placeholder="Current password"
+                        required
+                      />
+                      <button disabled={busy}>Delete permanently</button>
+                    </form>
+                  )}
                 </details>
               </>
             ) : panel === "Save note" ? (
