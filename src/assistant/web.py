@@ -20,11 +20,10 @@ from starlette.routing import Route
 from assistant import connections as apps
 from assistant import google_login as google
 from assistant import workspace as ws
+from assistant.actions import operate
 from assistant.agent_tools import perform
+from assistant.models import Router, capabilities, generate, multimodal
 from eval.replay import SQL, Replay
-from llm.config import Config
-from llm.providers import Session
-from llm.router import route
 from sql_agent.agent import answer
 from sql_agent.guardrails import Blocked, check_prompt
 
@@ -43,8 +42,11 @@ class RequestData(BaseModel):
     chat: UUID | None = None
     question: str = Field(default="", max_length=5000)
     mode: Literal["chat", "agent", "store"] = "chat"
-    model: Literal["auto", "gemma", "glm", "nemotron", "gemma31"] = "auto"
-    provider: Literal["gmail", "calendar", "linkedin"] = "gmail"
+    model: Literal[
+        "auto", "qwen", "oss", "ultra", "vision", "flint", "gemma", "glm", "nemotron", "gemma31"
+    ] = "auto"
+    pages: list[str] = Field(default_factory=list, max_length=4)
+    provider: Literal["gmail", "calendar", "linkedin", "github"] = "gmail"
     repo: str = Field(default="", max_length=160)
     title: str = Field(default="", max_length=100)
     body: str = Field(default="", max_length=12000)
@@ -74,6 +76,8 @@ slots = asyncio.Semaphore(3)
 login_lock = asyncio.Semaphore(2)
 recent = deque()
 attempts = deque()
+tool_calls = deque()
+images = deque()
 
 
 def limit(bucket, n):
@@ -108,50 +112,32 @@ def store_text(question, report):
     )
 
 
-MODELS = {
-    "gemma": "google/gemma-4-26b-a4b-it:free",
-    "glm": "z-ai/glm-5.3:free",
-    "nemotron": "nvidia/nemotron-3.5-lightning:free",
-    "gemma31": "google/gemma-4-31b-it:free",
-}
-
-
-async def respond(p, previous, client):
+async def respond(p, previous, client, sid=None):
     q = p.question.strip()
     if not q:
         raise HTTPException(400, "Enter a question.")
-    overview = (
-        p.mode == "agent"
-        and p.repo
-        and re.search(r"(?i)\b(overview|understand|about|purpose|readme|summari[sz]e)\b", q)
-    )
-    decision = route(
-        q, model=("small" if overview else "big") if p.mode == "agent" else None, benchmark=True
-    )
-    session = (
-        Replay()
-        if p.mode == "store" and q in SQL
-        else Session(Config.load("openrouter"), decision.tier, client)
-    )
-    if p.model != "auto":
-        chosen = MODELS[p.model]
-        session = Session(
-            Config(provider="openrouter", small=chosen, big=chosen),
-            decision.tier,
-            client,
-            fallback=False,
-        )
+    if p.mode == "store":
+        check_prompt(q)
+    session = Replay() if p.mode == "store" and q in SQL else Router(p, client)
     sources = []
     history = [{"role": m["role"], "content": m["content"][:3000]} for m in previous[-12:]]
     if p.mode == "store":
-        check_prompt(q)
         result = await answer(q, session)
         text = store_text(q, result)
         sources = ["Sample store"]
     elif p.mode == "agent":
         context = "\n".join(m["role"] + ": " + m["content"] for m in history[-4:])
-        prompt = f"Context: {context}\nTask: {q}\nConnected public repository: {p.repo or 'none'}. Inspect the connected data. You may propose code in fenced blocks. Never claim to have executed or saved changes."
-        text, sources = await perform(client, session, prompt, p.repo, p.body)
+        prompt = f"Context: {context}\nTask: {q}\nConnected repository: {p.repo or 'none'}. Inspect the connected data. You may propose code in fenced blocks. Never claim to have executed or saved changes."
+        text, sources = await perform(
+            client,
+            session,
+            prompt,
+            p.repo,
+            p.body,
+            apps.tokens.get((sid, "github"), (0, None))[1]
+            if apps.status(sid)["github"] == "connected"
+            else None,
+        )
     else:
         reply = await session(
             [
@@ -160,9 +146,11 @@ async def respond(p, previous, client):
                     "content": "You are RouteForge, a helpful conversational assistant. Answer directly in the user's language. Format code as Markdown. Never claim to have live web access or to have performed external actions.",
                 },
                 *history,
-                {"role": "user", "content": q},
+                {"role": "user", "content": multimodal(q, p.pages)},
             ]
         )
+        if p.pages:
+            sources = ["Document - " + str(len(p.pages)) + " page(s)"]
         text = reply.content.strip()
     if not text:
         raise HTTPException(502, "The model returned an empty response. Please retry.")
@@ -174,8 +162,10 @@ async def respond(p, previous, client):
             "sources": sources,
             "model": "Source only"
             if sources == ["README excerpt"]
-            else getattr(session.config, session.tier)
-            if isinstance(session, Session)
+            else session.used[-1]
+            if isinstance(session, Router) and session.used
+            else "Auto"
+            if isinstance(session, Router)
             else "Verified query",
         },
     ]
@@ -206,7 +196,7 @@ async def dispatch(request):
         raise HTTPException(403, "Invalid origin.")
     buf = bytearray()
     async for part in request.stream():
-        if len(buf) + len(part) > 72000:
+        if len(buf) + len(part) > (3900000 if action == "vision" else 72000):
             raise HTTPException(413, "Request too large.")
         buf.extend(part)
     if action == "google-start":
@@ -239,7 +229,12 @@ async def dispatch(request):
         response.delete_cookie(ws.COOKIE, secure=True, httponly=True)
         return response
     if action == "session":
-        return send(await asyncio.to_thread(ws.listing, user) if user else {"user": None})
+        return send(
+            {
+                **(await asyncio.to_thread(ws.listing, user) if user else {"user": None}),
+                "providers": capabilities(),
+            }
+        )
     if not user:
         raise HTTPException(401, "Sign in to continue.")
     if action == "close-account":
@@ -251,6 +246,9 @@ async def dispatch(request):
         response = send({})
         response.delete_cookie(ws.COOKIE, secure=True, httponly=True)
         return response
+    if action == "tool":
+        limit(tool_calls, 120)
+        return send(await operate(sid, buf, request.state.client))
     p = RequestData.model_validate_json(buf)
     if action == "connections":
         return send(apps.status(sid))
@@ -282,7 +280,13 @@ async def dispatch(request):
                 )
             }
         )
-    if action != "run":
+    if action == "image":
+        limit(images, 5)
+        async with slots:
+            return send(await generate(p.question, request.state.client))
+    if action == "vision" and not p.pages:
+        raise HTTPException(400, "Attach a document.")
+    if action not in ("run", "vision"):
         raise HTTPException(404, "Not found.")
     if slots.locked():
         raise HTTPException(429, "All models are busy. Please retry shortly.")
@@ -293,7 +297,7 @@ async def dispatch(request):
             raise HTTPException(409, "Start a new chat to continue.")
         if p.title:
             p.body = await asyncio.to_thread(ws.note, user, p.title)
-        turn = await respond(p, previous, request.state.client)
+        turn = await respond(p, previous, request.state.client, sid)
         key = await asyncio.to_thread(ws.save, user, p.chat, previous, turn)
         return send({"chat": key, "turn": turn})
 

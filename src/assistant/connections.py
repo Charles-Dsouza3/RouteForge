@@ -1,4 +1,4 @@
-"""Read-only OAuth grants, held only in the session's single Render worker."""
+"""OAuth grants, held only in the session's single Render worker."""
 
 import asyncio
 import base64
@@ -20,27 +20,40 @@ GOOGLE = (
     "https://oauth2.googleapis.com/token",
 )
 PROVIDERS = {
-    "gmail": (*GOOGLE, "https://www.googleapis.com/auth/gmail.readonly"),
+    "gmail": (
+        *GOOGLE,
+        "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send",
+    ),
+    "github": (
+        "GITHUB",
+        "https://github.com/login/oauth/authorize",
+        "https://github.com/login/oauth/access_token",
+        "repo",
+    ),
     "calendar": (*GOOGLE, "https://www.googleapis.com/auth/calendar.events.readonly"),
     "linkedin": (
         "LINKEDIN",
         "https://www.linkedin.com/oauth/v2/authorization",
         "https://www.linkedin.com/oauth/v2/accessToken",
-        "openid profile",
+        "openid profile " + os.getenv("LINKEDIN_APPROVED_SCOPES", "").strip(),
     ),
 }
 pending = {}
 tokens = {}
+reviews = {}
 
 
 def sweep():
-    for cache in (pending, tokens):
+    for cache in (pending, tokens, reviews):
         for key, entry in list(cache.items()):
             if entry[0] <= time.monotonic():
                 cache.pop(key, None)
 
 
 def forget(sid, provider=None):
+    for key, (_, name, *_) in list(reviews.items()):
+        if key[0] == sid and (not provider or provider == name):
+            reviews.pop(key, None)
     for name in PROVIDERS:
         if not provider or provider == name:
             tokens.pop((sid, name), None)
@@ -78,7 +91,7 @@ def begin(sid, name):
     params = {
         "client_id": credentials(name)[0],
         "redirect_uri": CALLBACK,
-        "scope": scope,
+        "scope": scope.strip(),
         "state": state,
         "response_type": "code",
     }
@@ -117,7 +130,9 @@ async def finish(sid, query, client):
         if verifier:
             data["code_verifier"] = verifier
         try:
-            r = await client.post(PROVIDERS[name][2], data=data, timeout=12)
+            r = await client.post(
+                PROVIDERS[name][2], data=data, headers={"Accept": "application/json"}, timeout=12
+            )
             r.raise_for_status()
             payload = r.json()
             tokens[sid, name] = (
@@ -151,6 +166,8 @@ async def preview(sid, name, query, client):
             raise HTTPException(502, "Could not read this app. Try again later.")
         return r.json()
 
+    if name == "github":
+        raise HTTPException(400, "Use the repository browser.")
     if name == "linkedin":
         data = await get("https://api.linkedin.com/v2/userinfo")
         return [

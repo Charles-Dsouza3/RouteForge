@@ -5,7 +5,7 @@ from pydantic import BaseModel, model_validator
 
 
 class Config(BaseModel):
-    provider: Literal["ollama", "openrouter"] = "ollama"
+    provider: Literal["ollama", "openrouter", "groq"] = "ollama"
     small: str = "qwen3:4b"
     big: str = "qwen3:14b"
 

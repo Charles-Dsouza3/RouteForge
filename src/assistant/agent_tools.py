@@ -11,7 +11,7 @@ from starlette.exceptions import HTTPException
 from .host import ask
 
 
-async def perform(client, session, prompt, repo, material):
+async def perform(client, session, prompt, repo, material, token=None):
     server = MCPServer("workspace")
     if repo:
         if not re.fullmatch(r"[\w-]+/[\w.-]+", repo) or repo.endswith(("/.", "/..")):
@@ -22,13 +22,18 @@ async def perform(client, session, prompt, repo, material):
                 "GET",
                 (
                     "https://raw.githubusercontent.com/" + repo + "/HEAD/" + path
-                    if raw
-                    else "https://api.github.com/repos/" + repo + "/" + path
+                    if raw and not token
+                    else "https://api.github.com/repos/"
+                    + repo
+                    + "/"
+                    + ("contents/" if raw else "")
+                    + path
                 ),
                 headers={
+                    **({"Authorization": "Bearer " + token} if token else {}),
                     "Accept": "application/vnd.github.raw+json"
                     if raw
-                    else "application/vnd.github+json"
+                    else "application/vnd.github+json",
                 },
             ) as response:
                 response.raise_for_status()
@@ -51,8 +56,10 @@ async def perform(client, session, prompt, repo, material):
 
         @server.tool()
         async def repository_file(path: str = "") -> str:
-            """Read a file from the connected public repository. Empty path gives README."""
-            if path and any(p in {"", ".", ".."} for p in path.split("/")):
+            """Read a file from the connected repository. Empty path gives README."""
+            from .actions import safe_path
+
+            if path and not safe_path(path):
                 raise ValueError("Invalid path")
             if path:
                 return (await fetch(quote(path), True))[:11500]
@@ -84,11 +91,11 @@ async def perform(client, session, prompt, repo, material):
             return material
 
     if not material and not repo:
-        raise HTTPException(400, "Connect a public repo, note or text file first.")
+        raise HTTPException(400, "Connect a repo, note or text file first.")
     async with Client(server) as mcp:
         tools = {t.name: (mcp, t) for t in (await mcp.list_tools()).tools}
         # A single explicit source needs no LLM tool-selection round trip.
-        task = prompt.split("Task: ")[-1].split("Connected public repository:")[0]
+        task = prompt.split("Task: ")[-1].split("Connected repository:")[0]
         direct = (
             "attachment"
             if material and not repo
@@ -113,6 +120,17 @@ async def perform(client, session, prompt, repo, material):
                 result = None
             else:
                 source = "\n".join(str(c.text) for c in item.content)[:12000]
+                observed = [direct]
+                if direct == "repository_file" and re.search(
+                    r"(?i)architecture|entry points|structure", task
+                ):
+                    tree = await mcp.call_tool("repository_tree", {})
+                    if not tree.is_error:
+                        source += (
+                            "\n\nFile listing:\n"
+                            + "\n".join(str(c.text) for c in tree.content)[:4000]
+                        )
+                        observed.append("repository_tree")
                 try:
                     async with asyncio.timeout(17 if direct == "repository_file" else 45):
                         reply = await session(
@@ -124,7 +142,7 @@ async def perform(client, session, prompt, repo, material):
                                 {"role": "user", "content": prompt + "\n\nSource data:\n" + source},
                             ]
                         )
-                        result = {"answer": reply.content, "sources": [direct]}
+                        result = {"answer": reply.content, "sources": observed}
                 except (TimeoutError, RuntimeError):
                     if direct != "repository_file" or not getattr(session, "fallback", False):
                         raise
@@ -134,7 +152,7 @@ async def perform(client, session, prompt, repo, material):
             result = await ask(prompt, session, tools)
     if result is None:
         raise HTTPException(
-            422, "Unable to read that source. Check the public repository and filename."
+            422, "Unable to read that source. Check GitHub access, repository and filename."
         )
     text = re.sub(
         r"\[(repository_tree|repository_file|open_issues|attachment)\]", "", result["answer"]

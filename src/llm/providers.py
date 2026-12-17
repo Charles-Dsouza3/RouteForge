@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .config import Config
 
 ENDPOINTS = {
+    "groq": "https://api.groq.com/openai/v1/chat/completions",
     "ollama": "http://127.0.0.1:11434/v1/chat/completions",
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
 }
@@ -30,13 +31,14 @@ class Session:
     fallback: bool = True
     attempts: list = field(default_factory=list)
     tokens: int | None = None
+    retries: int = 3
 
     async def __call__(self, messages, tools=None):
         p = self.config.provider
         headers = {}
-        if p == "openrouter":
-            if not (key := os.getenv("OPENROUTER_API_KEY")):
-                raise ValueError("Set OPENROUTER_API_KEY")
+        if p in ("openrouter", "groq"):
+            if not (key := os.getenv(p.upper() + "_API_KEY")):
+                raise ValueError("Set " + p.upper() + "_API_KEY")
             headers["Authorization"] = "Bearer " + key
         tiers = [self.tier]
         if self.fallback and self.config.small != self.config.big:
@@ -52,7 +54,7 @@ class Session:
             }
             if tools:
                 payload["tools"] = tools
-            for retry in range(3):
+            for retry in range(self.retries):
                 delay = 0
                 record = {"model": model}
                 self.attempts.append(record)
@@ -89,7 +91,7 @@ class Session:
                     record["status"] = "invalid reply"
                 if delay > 10:
                     break
-                if retry < 2:
+                if retry + 1 < self.retries:
                     await asyncio.sleep(max(delay, 0.5 * 2**retry + random.random() * 0.25))
         raise RuntimeError(
             f"{p} unavailable or rate limited. Retry later. {json.dumps(self.attempts)}"

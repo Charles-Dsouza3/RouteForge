@@ -9,10 +9,10 @@ RouteForge requires Python 3.11 or newer. It combines conversational chat, a too
 Create a username and a password of 12–128 characters. Save them in a password manager. There is no email reset. Use the history sidebar to reopen or delete conversations. Account settings include sign out and permanent account deletion.
 
 - **Chat** answers ordinary questions and uses up to 12 recent messages as context. Conversations are limited to 60 turns each.
-- **Agent** reads a public GitHub repository, a selected note or a text file up to 12 KB. Try connecting Charles-Dsouza3/RouteForge and asking which Python version the README requires. Review generated code in the browser and download edits. No shell, private GitHub access or remote writes are enabled.
+- **Agent** explains public and authorized private repositories, selected mail, notes and text files. [Connect tools](CONNECTIONS.md) to search Gmail, review and send email, browse GitHub branches, commit text changes or work with LinkedIn profiles. The model has no write tools. You review and confirm each send or commit in the browser.
 - **Sample store** returns results from the seeded database. Preset questions use reviewed query templates. Custom questions use the model. The web API omits generated SQL, traces and raw tool payloads.
 
-The account database stores Argon2id password hashes, hashed session IDs, chats and notes. Selected content and prompts can be sent to OpenRouter. Avoid sensitive data. The frontend proxies /api to Render via Vercel. This single-worker deployment uses in-memory rate limits. Model and public GitHub quotas may also apply.
+The account database stores Argon2id password hashes, hashed session IDs, chats and notes. Selected content and prompts can be sent to OpenRouter or Groq. Avoid sensitive data. The frontend proxies /api to Render via Vercel. This single-worker deployment uses in-memory rate limits. Model and public GitHub quotas may also apply.
 
 ### Run locally
 
