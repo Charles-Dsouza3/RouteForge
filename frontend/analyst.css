@@ -1,0 +1,258 @@
+.analyst {
+  width: min(1040px, 94%);
+  padding: 22px 0 80px;
+  overflow-wrap: anywhere;
+}
+.analyst h1 {
+  font-size: clamp(44px, 5vw, 64px);
+  margin: 14px 0 24px;
+}
+.analyst fieldset,
+.analyst section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.analyst section {
+  padding: 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.analyst .drop {
+  justify-items: center;
+  text-align: center;
+  padding: clamp(32px, 7vw, 84px) 20px;
+  border: 1px dashed var(--muted);
+  background:
+    radial-gradient(var(--line) 0.65px, transparent 1px) 0 0/16px 16px,
+    var(--panel);
+}
+.analyst .drop > svg {
+  width: 58px;
+  height: 58px;
+  color: var(--accent);
+}
+.analyst .drop p {
+  max-width: 435px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.aRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.aSpace {
+  flex: 1;
+}
+.analyst button {
+  min-height: 40px;
+  font-size: 14px;
+  padding: 8px 11px;
+  border-radius: 10px;
+}
+.analyst button:not(.solid):hover,
+.analyst button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--em);
+}
+.analyst small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.analyst nav {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.analyst input,
+.analyst select {
+  min-width: 0;
+  width: auto;
+  max-width: 100%;
+  font-size: 16px;
+  color: var(--ink);
+}
+.analyst .aRow > input {
+  flex: 1 1 135px;
+}
+.analyst label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  flex: 1 1 108px;
+  min-width: 0;
+}
+.analyst .controls {
+  align-items: end;
+}
+.analyst .controls label input {
+  width: 100%;
+}
+.analyst pre {
+  white-space: pre-wrap;
+  background: var(--tint);
+  padding: 12px;
+}
+.analyst details {
+  margin: 0;
+}
+.analyst summary {
+  cursor: pointer;
+}
+.analyst details p {
+  margin-top: 10px;
+}
+.analyst .aChart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+.aChart {
+  margin: 10px 0;
+}
+.aChart g {
+  cursor: pointer;
+}
+.aMetric {
+  font-size: 52px;
+  letter-spacing: -0.05em;
+}
+.aMetric small {
+  display: block;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.aScroll {
+  overflow: auto;
+  max-height: 480px;
+}
+.analyst table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.analyst td,
+.analyst th {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.analyst th {
+  position: sticky;
+  top: 0;
+  background: var(--tint);
+}
+.analyst [role] {
+  position: sticky;
+  bottom: 12px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.analyst svg[role="img"] {
+  position: static;
+  padding: 0;
+  border: none;
+}
+body:has(.analyst) .currents {
+  opacity: 0.2;
+}
+@media (max-width: 640px) {
+  .analyst section {
+    padding: 14px;
+  }
+  .analyst button {
+    padding: 6px;
+    font-size: 13px;
+  }
+  .analyst .aRow {
+    gap: 6px;
+  }
+  .analyst .controls label {
+    flex-basis: 40%;
+  }
+  .analyst .aChart svg {
+    min-width: 520px;
+  }
+  .aChart {
+    overflow: auto;
+  }
+  .analyst .aChart .aRow {
+    position: sticky;
+    left: 0;
+  }
+  .analyst .drop {
+    padding: 36px 12px;
+  }
+}
+@media print {
+  body.expanded {
+    padding: 0;
+  }
+  header,
+  .rail,
+  .currents,
+  .analyst nav,
+  .analyst button,
+  .analyst form,
+  .analyst .controls,
+  .analyst section:has(form) {
+    display: none !important;
+  }
+  .analyst section {
+    break-inside: avoid;
+  }
+  .analyst .aScroll {
+    overflow: visible;
+    max-height: none;
+  }
+}
+
+.analyst h1.compact {
+  font-size: 38px;
+  margin: 2px 0 12px;
+  letter-spacing: -0.055em;
+}
+.analyst .aControls {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+}
+.analyst .controls {
+  margin-top: 12px;
+}
+.analyst .aControls summary {
+  font-size: 14px;
+}
+.analyst .aChart {
+  margin: 0;
+}
+.analyst .aRow h3 {
+  flex: 1 1 260px;
+}
+.analyst .aRow b {
+  max-width: 100%;
+}
+.analyst fieldset {
+  gap: 12px;
+}
+.analyst section:has(form) {
+  padding: 14px;
+  gap: 8px;
+}
+@media print {
+  .analyst .aControls {
+    display: none;
+  }
+}

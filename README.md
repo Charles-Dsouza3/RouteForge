@@ -10,7 +10,7 @@ Create a username and a password of 12–128 characters. Save them in a password
 
 - **Chat** answers ordinary questions and uses up to 12 recent messages as context. Conversations are limited to 60 turns each.
 - **Agent** explains public and authorized private repositories, selected mail, notes and text files. [Connect tools](CONNECTIONS.md) to search Gmail, review and send email, browse GitHub branches, commit text changes or work with LinkedIn profiles. The model has no write tools. You review and confirm each send or commit in the browser.
-- **Sample store** returns results from the seeded database. Preset questions use reviewed query templates. Custom questions use the model. The web API omits generated SQL, traces and raw tool payloads.
+- **[Data Analyst](ANALYST.md)** opens spreadsheets, SQLite files and configured read-only database snapshots. Build charts, clean rows, inspect SQL and export reports. The sample store is available inside this workspace.
 
 The account database stores Argon2id password hashes, hashed session IDs, chats and notes. Selected content and prompts can be sent to OpenRouter or Groq. Avoid sensitive data. The frontend proxies /api to Render via Vercel. This single-worker deployment uses in-memory rate limits. Model and public GitHub quotas may also apply.
 

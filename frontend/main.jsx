@@ -55,6 +55,7 @@ async function api(action, body = {}) {
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
 }
+const Analyst = React.lazy(() => import("./Analyst"));
 const themes = ["Paper", "Midnight", "Burgundy"];
 const modes = {
   chat: [
@@ -71,7 +72,7 @@ const modes = {
   ],
   store: [
     Database,
-    "Sample store",
+    "Data Analyst",
     "Ask about orders, products or customers…",
     ["Paid revenue", "Customer count", "Unsold products"],
   ],
@@ -758,175 +759,181 @@ function App() {
               }
             />
           )}
-          <main className={empty ? "home" : "thread"}>
-            {empty ? (
-              <section className="hero">
-                <div className="art">
-                  <Orbit paused={paused} mode={mode} />
-                  <button
-                    aria-label="Toggle animation"
-                    aria-pressed={!paused}
-                    onClick={() => pause(!paused)}
-                  >
-                    {paused ? <Play /> : <Pause />}
-                  </button>
-                </div>
-                <h1>
-                  {mode === "chat" ? (
+          {user && mode === "store" ? (
+            <React.Suspense fallback={<main>Loading Data Analyst…</main>}>
+              <Analyst api={api} model={model} back={() => switchTo("chat")} />
+            </React.Suspense>
+          ) : (
+            <main className={empty ? "home" : "thread"}>
+              {empty ? (
+                <section className="hero">
+                  <div className="art">
+                    <Orbit paused={paused} mode={mode} />
+                    <button
+                      aria-label="Toggle animation"
+                      aria-pressed={!paused}
+                      onClick={() => pause(!paused)}
+                    >
+                      {paused ? <Play /> : <Pause />}
+                    </button>
+                  </div>
+                  <h1>
+                    {mode === "chat" ? (
+                      <>
+                        What’s on <em>your mind?</em>
+                      </>
+                    ) : mode === "agent" ? (
+                      <>
+                        What should we <em>build?</em>
+                      </>
+                    ) : (
+                      <>
+                        Explore the <em>store.</em>
+                      </>
+                    )}
+                  </h1>
+                  <p>
+                    {mode === "chat"
+                      ? "Ask a question, work through an idea, or switch to Agent for a task."
+                      : mode === "agent"
+                        ? "Explore a repository, check Gmail, or analyze a profile."
+                        : "Ask about products, orders and customers in the sample dataset."}
+                  </p>
+                </section>
+              ) : (
+                <section className="messages">
+                  <Launch.Provider value={launch}>
+                    {messages.map((m, i) => (
+                      <Message
+                        m={m}
+                        key={i}
+                        save={(text) => {
+                          write(text.slice(0, 12000));
+                          dialog("Save note");
+                        }}
+                      />
+                    ))}
+                  </Launch.Provider>
+                  {busy && (
                     <>
-                      What’s on <em>your mind?</em>
-                    </>
-                  ) : mode === "agent" ? (
-                    <>
-                      What should we <em>build?</em>
-                    </>
-                  ) : (
-                    <>
-                      Explore the <em>store.</em>
+                      <div className="bubble">{q}</div>
+                      <p className="thinking">
+                        {mode === "agent"
+                          ? "Checking connected tools…"
+                          : "Thinking…"}
+                      </p>
                     </>
                   )}
-                </h1>
-                <p>
-                  {mode === "chat"
-                    ? "Ask a question, work through an idea, or switch to Agent for a task."
-                    : mode === "agent"
-                      ? "Explore a repository, check Gmail, or analyze a profile."
-                      : "Ask about products, orders and customers in the sample dataset."}
-                </p>
-              </section>
-            ) : (
-              <section className="messages">
-                <Launch.Provider value={launch}>
-                  {messages.map((m, i) => (
-                    <Message
-                      m={m}
-                      key={i}
-                      save={(text) => {
-                        write(text.slice(0, 12000));
-                        dialog("Save note");
-                      }}
-                    />
-                  ))}
-                </Launch.Provider>
-                {busy && (
-                  <>
-                    <div className="bubble">{q}</div>
-                    <p className="thinking">
-                      {mode === "agent"
-                        ? "Checking connected tools…"
-                        : "Thinking…"}
-                    </p>
-                  </>
-                )}
-                <div ref={end} />
-              </section>
-            )}
-            <section className="dock">
-              {err && <p role="alert">{err}</p>}
-              <form className="composer" onSubmit={submit}>
-                <textarea
-                  ref={input}
-                  rows="2"
-                  aria-label="Message"
-                  value={q}
-                  maxLength={5000}
-                  placeholder={modes[mode][2]}
-                  disabled={busy}
-                  onChange={(e) => edit(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing
-                    )
-                      submit(e);
-                  }}
-                />
-                {user && mode === "chat" && (
-                  <div className="mediaTools">
+                  <div ref={end} />
+                </section>
+              )}
+              <section className="dock">
+                {err && <p role="alert">{err}</p>}
+                <form className="composer" onSubmit={submit}>
+                  <textarea
+                    ref={input}
+                    rows="2"
+                    aria-label="Message"
+                    value={q}
+                    maxLength={5000}
+                    placeholder={modes[mode][2]}
+                    disabled={busy}
+                    onChange={(e) => edit(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing
+                      )
+                        submit(e);
+                    }}
+                  />
+                  {user && mode === "chat" && (
+                    <div className="mediaTools">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => dialog("Read document")}
+                      >
+                        <Paperclip />
+                        Image or PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => dialog("Create image")}
+                      >
+                        <Plus />
+                        Create image
+                      </button>
+                    </div>
+                  )}
+                  {mode === "agent" && (
                     <button
                       type="button"
+                      className="tool"
                       disabled={busy}
-                      onClick={() => dialog("Read document")}
+                      onClick={() => dialog("Connect tools")}
                     >
                       <Paperclip />
-                      Image or PDF
+                      {[repo, title, file?.name].filter(Boolean).join(" + ") ||
+                        "Connect tools"}
                     </button>
+                  )}
+                  <div className="line">
+                    <div className="modes">
+                      {Object.entries(modes)
+                        .filter(([key]) => user || key !== "store")
+                        .map(([key, [Icon, label]]) => (
+                          <button
+                            type="button"
+                            key={key}
+                            aria-pressed={key === mode}
+                            disabled={busy}
+                            onClick={() => {
+                              switchTo(key);
+                              fail("");
+                              input.current.focus();
+                            }}
+                          >
+                            <Icon />
+                            {label}
+                          </button>
+                        ))}
+                    </div>
                     <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => dialog("Create image")}
+                      className="send"
+                      aria-label="Send message"
+                      disabled={busy || !q.trim()}
                     >
-                      <Plus />
-                      Create image
+                      <ArrowUp />
                     </button>
                   </div>
-                )}
-                {mode === "agent" && (
-                  <button
-                    type="button"
-                    className="tool"
-                    disabled={busy}
-                    onClick={() => dialog("Connect tools")}
-                  >
-                    <Paperclip />
-                    {[repo, title, file?.name].filter(Boolean).join(" + ") ||
-                      "Connect tools"}
-                  </button>
-                )}
-                <div className="line">
-                  <div className="modes">
-                    {Object.entries(modes)
-                      .filter(([key]) => user || key !== "store")
-                      .map(([key, [Icon, label]]) => (
-                        <button
-                          type="button"
-                          key={key}
-                          aria-pressed={key === mode}
-                          disabled={busy}
-                          onClick={() => {
-                            switchTo(key);
-                            fail("");
-                            input.current.focus();
-                          }}
-                        >
-                          <Icon />
-                          {label}
-                        </button>
-                      ))}
+                </form>
+                {empty && (
+                  <div className="suggest">
+                    {modes[mode][3].map((s, i) => (
+                      <button
+                        key={s}
+                        onClick={() => {
+                          edit(prompts[mode][i]);
+                          input.current.focus();
+                        }}
+                      >
+                        <ArrowUpRight />
+                        {s}
+                      </button>
+                    ))}
                   </div>
-                  <button
-                    className="send"
-                    aria-label="Send message"
-                    disabled={busy || !q.trim()}
-                  >
-                    <ArrowUp />
-                  </button>
-                </div>
-              </form>
-              {empty && (
-                <div className="suggest">
-                  {modes[mode][3].map((s, i) => (
-                    <button
-                      key={s}
-                      onClick={() => {
-                        edit(prompts[mode][i]);
-                        input.current.focus();
-                      }}
-                    >
-                      <ArrowUpRight />
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <small>
-                {user
-                  ? "Messages are saved to your account. Prompts and selected content may go to OpenRouter or Groq."
-                  : "Sign in to send a message. Prompts may be processed by OpenRouter or Groq."}
-              </small>
-            </section>
-          </main>
+                )}
+                <small>
+                  {user
+                    ? "Messages are saved to your account. Prompts and selected content may go to OpenRouter or Groq."
+                    : "Sign in to send a message. Prompts may be processed by OpenRouter or Groq."}
+                </small>
+              </section>
+            </main>
+          )}
           <dialog
             ref={modal}
             onClose={() => {
