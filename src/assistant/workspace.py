@@ -51,7 +51,16 @@ def issue(c, name):
     return token, name
 
 
-def google_account(sub, owner=None, delete=False):
+def refresh_profile(owner, sub, details):
+    with db() as c:
+        if not c.execute(
+            "UPDATE accounts SET display_name=COALESCE(%s,display_name),picture_url=%s WHERE name=%s AND google_sub=%s RETURNING name",
+            (*details, owner, sub),
+        ).fetchone():
+            raise HTTPException(403, "Google account mismatch.")
+
+
+def google_account(sub, details, owner=None, delete=False):
     with db() as c:
         if delete:
             if not c.execute(
@@ -63,8 +72,8 @@ def google_account(sub, owner=None, delete=False):
         if owner:
             try:
                 c.execute(
-                    "UPDATE accounts SET google_sub=%s WHERE name=%s AND google_sub IS NULL",
-                    (sub, owner),
+                    "UPDATE accounts SET google_sub=%s,display_name=%s,picture_url=%s WHERE name=%s AND google_sub IS NULL",
+                    (sub, *details, owner),
                 )
             except psycopg.errors.UniqueViolation:
                 raise HTTPException(
@@ -74,8 +83,8 @@ def google_account(sub, owner=None, delete=False):
         # A Google subject, never a matching email or username, identifies an account.
         name = "user_" + secrets.token_hex(5)
         row = c.execute(
-            "INSERT INTO accounts(name,hash,google_sub) VALUES (%s,'google-only',%s) ON CONFLICT(google_sub) DO UPDATE SET google_sub=excluded.google_sub RETURNING name",
-            (name, sub),
+            "INSERT INTO accounts(name,hash,google_sub,display_name,picture_url) VALUES (%s,'google-only',%s,%s,%s) ON CONFLICT(google_sub) DO UPDATE SET display_name=COALESCE(excluded.display_name,accounts.display_name),picture_url=excluded.picture_url RETURNING name",
+            (name, sub, *details),
         ).fetchone()
         return issue(c, row[0])
 
@@ -102,10 +111,13 @@ def listing(owner):
         notes = c.execute(
             "SELECT title FROM notes WHERE owner=%s ORDER BY title", (owner,)
         ).fetchall()
-        linked, only = c.execute(
-            "SELECT google_sub IS NOT NULL,hash='google-only' FROM accounts WHERE name=%s", (owner,)
+        linked, only, display, picture = c.execute(
+            "SELECT google_sub IS NOT NULL,hash='google-only',display_name,picture_url FROM accounts WHERE name=%s",
+            (owner,),
         ).fetchone()
         return {
+            "displayName": display or ("Google account" if only else owner),
+            "picture": picture,
             "googleLinked": linked,
             "googleOnly": only,
             "user": owner,

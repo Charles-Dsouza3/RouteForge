@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hashlib
+import re
 import secrets
 import time
 from urllib.parse import urlencode
@@ -32,7 +33,31 @@ def verify(token, nonce, client):
     )
     if claims["nonce"] != nonce or not claims["sub"] or claims.get("azp", client) != client:
         raise jwt.InvalidTokenError("Invalid identity binding")
-    return claims["sub"]
+    return claims
+
+
+async def profile(client, payload, claims):
+    if not claims.get("name") or not claims.get("picture"):
+        try:
+            response = await client.get(
+                "https://openidconnect.googleapis.com/v1/userinfo",
+                headers={"Authorization": "Bearer " + payload["access_token"]},
+                timeout=6,
+            )
+            response.raise_for_status()
+            info = response.json()
+            if isinstance(info, dict) and info.get("sub") == claims["sub"]:
+                claims = {**claims, **info}
+        except (http.HTTPError, KeyError, ValueError):
+            pass
+    name = claims.get("name") or claims.get("given_name")
+    name = " ".join(name.split())[:120] if isinstance(name, str) else ""
+    picture = claims.get("picture")
+    if not isinstance(picture, str) or not re.fullmatch(
+        r"https://[a-z0-9-]+\.googleusercontent\.com/[^\s]{1,2000}", picture
+    ):
+        picture = None
+    return name or None, picture
 
 
 def begin(send, sid, purpose):
@@ -58,7 +83,7 @@ def begin(send, sid, purpose):
             {
                 "client_id": client.strip(),
                 "redirect_uri": CALLBACK,
-                "scope": "openid",
+                "scope": "openid" if purpose == "delete" else "openid profile",
                 "state": state,
                 "nonce": nonce,
                 "response_type": "code",
@@ -108,9 +133,16 @@ async def finish(request, sid):
             timeout=12,
         )
         r.raise_for_status()
-        sub = await asyncio.to_thread(verify, r.json()["id_token"], nonce, client.strip())
+        payload = r.json()
+        claims = await asyncio.to_thread(verify, payload["id_token"], nonce, client.strip())
+        sub = claims["sub"]
+        details = (
+            (None, None)
+            if purpose == "delete"
+            else await profile(request.state.client, payload, claims)
+        )
         if purpose == "login":
-            token, _ = await asyncio.to_thread(ws.google_account, sub)
+            token, _ = await asyncio.to_thread(ws.google_account, sub, details)
             response = back()
             response.set_cookie(
                 ws.COOKIE, token, max_age=604800, secure=True, httponly=True, samesite="lax"
@@ -119,7 +151,10 @@ async def finish(request, sid):
         owner = await asyncio.to_thread(ws.identity, request.cookies.get(ws.COOKIE))
         if not owner:
             return back("expired")
-        await asyncio.to_thread(ws.google_account, sub, owner, purpose == "delete")
+        if purpose == "refresh":
+            await asyncio.to_thread(ws.refresh_profile, owner, sub, details)
+            return back("linked" if details[0] else "missing")
+        await asyncio.to_thread(ws.google_account, sub, details, owner, purpose == "delete")
         if purpose == "link":
             return back("linked")
         forget(sid)

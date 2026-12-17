@@ -30,7 +30,7 @@ from sql_agent.guardrails import Blocked, check_prompt
 
 
 class GoogleLogin(BaseModel):
-    purpose: Literal["login", "link", "delete"]
+    purpose: Literal["login", "link", "delete", "refresh"]
     password: str = Field(default="", max_length=128)
 
 
