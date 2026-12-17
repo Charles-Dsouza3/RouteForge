@@ -2,8 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#f7f6f1" />
+    <script>
+      try {
+        const saved = localStorage.getItem("theme");
+        if (["Midnight", "Burgundy", "Paper"].includes(saved))
+          document.documentElement.dataset.theme = saved;
+      } catch {}
+    </script>
     <title>RouteForge — Chat and Agent</title>
     <link rel="icon" href="/mark.svg" />
   </head>
@@ -12,4 +22,3 @@
     <script type="module" src="/main.jsx"></script>
   </body>
 </html>
-

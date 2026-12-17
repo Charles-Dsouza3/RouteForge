@@ -305,7 +305,7 @@ body {
   .pick > button {
     max-width: 95px;
   }
-  .right:has(.avatar) > button[title] {
+  .right:has(.avatar) > button[title="New chat"] {
     display: none;
   }
 }

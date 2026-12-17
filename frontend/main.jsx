@@ -25,7 +25,7 @@ import {
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/instrument-serif/latin-400-italic.css";
-import Knot from "./Knot";
+import { Orbit, Currents } from "./Motion";
 import { revealTheme } from "./themeReveal";
 import "./auth.css";
 import "./style.css";
@@ -94,11 +94,14 @@ const prompts = {
   ],
 };
 function Theme() {
-  const [theme, set] = useState(() =>
-    themes.includes(localStorage.theme) ? localStorage.theme : "Paper",
+  const [theme, set] = useState(
+    document.documentElement.dataset.theme || "Paper",
   );
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--paper")
+        .trim();
   }, [theme]);
   return (
     <div className="palette" aria-label="Theme">
@@ -108,13 +111,16 @@ function Theme() {
           title={t}
           aria-label={t}
           aria-pressed={theme === t}
-          onClick={(e) =>
+          onClick={(e) => {
+            try {
+              localStorage.setItem("theme", t);
+            } catch {}
             revealTheme(e.currentTarget, () => {
               document.documentElement.dataset.theme = t;
-              localStorage.theme = t;
+
               flushSync(() => set(t));
-            })
-          }
+            });
+          }}
         />
       ))}
     </div>
@@ -440,6 +446,12 @@ function App() {
     [err, fail] = useState(""),
     [drawer, toggle] = useState(wide),
     [paused, pause] = useState(false);
+  useEffect(() => {
+    const media = matchMedia("(min-width:1050px)");
+    const adapt = (e) => toggle(e.matches);
+    media.addEventListener("change", adapt);
+    return () => media.removeEventListener("change", adapt);
+  }, []);
   const [seed, init] = useState({});
   const [repo, connect] = useState(""),
     [title, note] = useState(""),
@@ -596,6 +608,7 @@ function App() {
   };
   return (
     <>
+      <Currents paused={paused} />
       <header>
         <div className="left">
           {user && (
@@ -720,12 +733,10 @@ function App() {
             {empty ? (
               <section className="hero">
                 <div className="art">
-                  <Knot
-                    paused={paused}
-                    tier={mode === "agent" ? "big" : "small"}
-                  />
+                  <Orbit paused={paused} mode={mode} />
                   <button
                     aria-label="Toggle animation"
+                    aria-pressed={!paused}
                     onClick={() => pause(!paused)}
                   >
                     {paused ? <Play /> : <Pause />}
