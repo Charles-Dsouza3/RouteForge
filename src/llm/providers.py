@@ -64,6 +64,13 @@ class Session:
                         if (usage := (data.get("usage") or {}).get("total_tokens")) is not None:
                             self.tokens = (self.tokens or 0) + usage
                         message = data["choices"][0]["message"]
+                        if not (message.get("content") or "").strip() and not (
+                            tools and message.get("tool_calls")
+                        ):
+                            record["status"] = "empty response"
+                            if self.fallback and len(tiers) > 1:
+                                break
+                            raise ValueError("Empty response")
                         self.tier = tier
                         return Reply(
                             content=message.get("content") or "",

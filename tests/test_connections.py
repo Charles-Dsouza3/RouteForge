@@ -84,3 +84,22 @@ def test_final_synthesis_keeps_successful_evidence():
         )
     )
     assert result["answer"] == "Done"
+
+
+def test_auto_switches_on_empty_completion():
+    import httpx2 as http
+
+    from llm.config import Config
+    from llm.providers import Session
+
+    def fetch(req):
+        value = "" if b"14b" in req.content else "answer"
+        return http.Response(200, json={"choices": [{"message": {"content": value}}]})
+
+    async def run():
+        async with http.AsyncClient(transport=http.MockTransport(fetch)) as c:
+            s = Session(Config(), "big", c)
+            assert (await s([])).content == "answer"
+            assert s.tier == "small"
+
+    asyncio.run(run())

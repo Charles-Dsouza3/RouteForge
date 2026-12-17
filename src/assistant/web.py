@@ -114,7 +114,14 @@ async def respond(p, previous, client):
     q = p.question.strip()
     if not q:
         raise HTTPException(400, "Enter a question.")
-    decision = route(q, model="big" if p.mode == "agent" else None, benchmark=True)
+    overview = (
+        p.mode == "agent"
+        and p.repo
+        and re.search(r"(?i)\b(overview|understand|about|purpose|readme|summari[sz]e)\b", q)
+    )
+    decision = route(
+        q, model=("small" if overview else "big") if p.mode == "agent" else None, benchmark=True
+    )
     session = (
         Replay()
         if p.mode == "store" and q in SQL
