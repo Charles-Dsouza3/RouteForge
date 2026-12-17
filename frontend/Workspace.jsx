@@ -314,8 +314,10 @@ export function Sidebar({
           className="foot"
           onClick={() => dialog("Account")}
         >
-          <b className="avatar">{profile.user[0].toUpperCase()}</b>
-          {profile.user}
+          <b className="avatar">
+            <ProfileIcon profile={profile} />
+          </b>
+          <span className="accountName">{displayName(profile)}</span>
           <Settings />
         </button>
       </aside>
@@ -464,4 +466,25 @@ export function Connections({ api, select }) {
       </h3>
     </section>
   );
+}
+
+export function displayName(profile) {
+  return (
+    profile.displayName ||
+    (profile.googleOnly ? "Google account" : profile.user)
+  );
+}
+export function ProfileIcon({ profile }) {
+  const [failed, setFailed] = useState(null);
+  if (profile.picture && failed !== profile.picture)
+    return (
+      <img
+        className="portrait"
+        alt=""
+        referrerPolicy="no-referrer"
+        src={profile.picture}
+        onError={() => setFailed(profile.picture)}
+      />
+    );
+  return Array.from(displayName(profile).trim())[0]?.toUpperCase() || "?";
 }

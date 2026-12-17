@@ -29,7 +29,14 @@ import Knot from "./Knot";
 import { revealTheme } from "./themeReveal";
 import "./auth.css";
 import "./style.css";
-import { ModelPicker, Sidebar, Connections, models } from "./Workspace";
+import {
+  ProfileIcon,
+  displayName,
+  ModelPicker,
+  Sidebar,
+  Connections,
+  models,
+} from "./Workspace";
 import "./workspace.css";
 
 async function api(action, body = {}) {
@@ -433,6 +440,8 @@ function App() {
       if (result !== "linked")
         fail(
           {
+            missing:
+              "Google did not return a name. Please check your Google profile.",
             taken: "That Google account already has a RouteForge workspace.",
             cancelled: "Google sign-in cancelled.",
             expired: "Sign-in expired. Please try again.",
@@ -561,7 +570,7 @@ function App() {
                   title="Account"
                   onClick={() => dialog("Account")}
                 >
-                  {user[0].toUpperCase()}
+                  <ProfileIcon profile={profile} />
                 </button>
               </>
             ) : (
@@ -858,9 +867,22 @@ function App() {
               </form>
             ) : panel === "Account" ? (
               <>
-                <p>Signed in as {user}</p>
+                <div className="accountProfile">
+                  <b className="avatar">
+                    <ProfileIcon profile={profile} />
+                  </b>
+                  <strong>{displayName(profile)}</strong>
+                </div>
                 {profile.googleLinked ? (
-                  <p>Google linked</p>
+                  <section className="profileRefresh">
+                    <small>
+                      Use the Google account linked to this workspace to update
+                      your name and photo.
+                    </small>
+                    <GoogleButton purpose="refresh">
+                      Refresh Google profile
+                    </GoogleButton>
+                  </section>
                 ) : (
                   <details>
                     <summary>Link Google account</summary>
