@@ -29,24 +29,55 @@ def authenticate(name, password, register):
     with db() as c:
         if register:
             if not c.execute(
-                "INSERT INTO accounts VALUES (%s,%s) ON CONFLICT DO NOTHING RETURNING name",
+                "INSERT INTO accounts(name,hash) VALUES (%s,%s) ON CONFLICT DO NOTHING RETURNING name",
                 (name, hasher.hash(password)),
             ).fetchone():
                 raise HTTPException(409, "That username is unavailable.")
         else:
             row = c.execute("SELECT hash FROM accounts WHERE name=%s", (name,)).fetchone()
             try:
-                hasher.verify(row[0] if row else dummy, password)
+                hasher.verify(row[0] if row and row[0] != "google-only" else dummy, password)
             except VerificationError:
                 raise HTTPException(401, "Check your username and password.") from None
             if not row:
                 raise HTTPException(401, "Invalid credentials.")
-        token = secrets.token_urlsafe(32)
-        c.execute("DELETE FROM sessions WHERE expires <= now()")
-        c.execute(
-            "INSERT INTO sessions VALUES (%s,%s,now()+interval '7 days')", (digest(token), name)
-        )
-        return token, name
+        return issue(c, name)
+
+
+def issue(c, name):
+    token = secrets.token_urlsafe(32)
+    c.execute("DELETE FROM sessions WHERE expires <= now()")
+    c.execute("INSERT INTO sessions VALUES (%s,%s,now()+interval '7 days')", (digest(token), name))
+    return token, name
+
+
+def google_account(sub, owner=None, delete=False):
+    with db() as c:
+        if delete:
+            if not c.execute(
+                "DELETE FROM accounts WHERE name=%s AND google_sub=%s AND hash='google-only' RETURNING name",
+                (owner, sub),
+            ).fetchone():
+                raise HTTPException(403, "Choose the Google account you signed up with.")
+            return None
+        if owner:
+            try:
+                c.execute(
+                    "UPDATE accounts SET google_sub=%s WHERE name=%s AND google_sub IS NULL",
+                    (sub, owner),
+                )
+            except psycopg.errors.UniqueViolation:
+                raise HTTPException(
+                    409, "This Google account already belongs to another workspace."
+                ) from None
+            return None
+        # A Google subject, never a matching email or username, identifies an account.
+        name = "user_" + secrets.token_hex(5)
+        row = c.execute(
+            "INSERT INTO accounts(name,hash,google_sub) VALUES (%s,'google-only',%s) ON CONFLICT(google_sub) DO UPDATE SET google_sub=excluded.google_sub RETURNING name",
+            (name, sub),
+        ).fetchone()
+        return issue(c, row[0])
 
 
 def identity(token, logout=False):
@@ -71,7 +102,16 @@ def listing(owner):
         notes = c.execute(
             "SELECT title FROM notes WHERE owner=%s ORDER BY title", (owner,)
         ).fetchall()
-        return {"user": owner, "chats": chats, "notes": [n[0] for n in notes]}
+        linked, only = c.execute(
+            "SELECT google_sub IS NOT NULL,hash='google-only' FROM accounts WHERE name=%s", (owner,)
+        ).fetchone()
+        return {
+            "googleLinked": linked,
+            "googleOnly": only,
+            "user": owner,
+            "chats": chats,
+            "notes": [n[0] for n in notes],
+        }
 
 
 def history(owner, key, delete=False):
@@ -129,6 +169,8 @@ def note(owner, title, body=None, remove=False):
 def close_account(owner, password):
     with db() as c:
         row = c.execute("SELECT hash FROM accounts WHERE name=%s", (owner,)).fetchone()
+        if row[0] == "google-only":
+            raise HTTPException(403, "Verify your Google account.")
         try:
             hasher.verify(row[0], password)
         except VerificationError:
@@ -142,3 +184,17 @@ def rename(owner, key, title):
             "UPDATE chats SET title=%s WHERE owner=%s AND id=%s RETURNING id", (title, owner, key)
         ).fetchone():
             raise HTTPException(404, "Chat not found.")
+
+
+def check_link(owner, password):
+    with db() as c:
+        row = c.execute(
+            "SELECT hash FROM accounts WHERE name=%s AND google_sub IS NULL FOR UPDATE",
+            (owner,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(409, "A Google account is already linked.")
+        try:
+            hasher.verify(row[0], password)
+        except VerificationError:
+            raise HTTPException(403, "Incorrect password.") from None

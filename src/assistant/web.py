@@ -18,6 +18,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from assistant import connections as apps
+from assistant import google_login as google
 from assistant import workspace as ws
 from assistant.agent_tools import perform
 from eval.replay import SQL, Replay
@@ -26,6 +27,11 @@ from llm.providers import Session
 from llm.router import route
 from sql_agent.agent import answer
 from sql_agent.guardrails import Blocked, check_prompt
+
+
+class GoogleLogin(BaseModel):
+    purpose: Literal["login", "link", "delete"]
+    password: str = Field(default="", max_length=128)
 
 
 class Login(BaseModel):
@@ -179,6 +185,8 @@ async def dispatch(request):
     action = request.path_params["action"]
     sid = ws.digest(request.cookies.get(ws.COOKIE, ""))
     if action == "oauth-callback":
+        if request.query_params.get("state", "").startswith("login."):
+            return await google.finish(request, sid)
         if not await asyncio.to_thread(ws.identity, request.cookies.get(ws.COOKIE)):
             return send({"error": "Sign in and reconnect."}, 401)
         return await apps.finish(sid, request.query_params, request.state.client)
@@ -201,6 +209,17 @@ async def dispatch(request):
         if len(buf) + len(part) > 72000:
             raise HTTPException(413, "Request too large.")
         buf.extend(part)
+    if action == "google-start":
+        limit(attempts, 25)
+        payload = GoogleLogin.model_validate_json(buf)
+        if payload.purpose != "login":
+            owner = await asyncio.to_thread(ws.identity, request.cookies.get(ws.COOKIE))
+            if not owner:
+                raise HTTPException(401, "Sign in to continue.")
+            if payload.purpose == "link":
+                async with login_lock:
+                    await asyncio.to_thread(ws.check_link, owner, payload.password)
+        return google.begin(send, sid, payload.purpose)
     if action in ("signup", "login"):
         limit(attempts, 25)
         login = Login.model_validate_json(buf)
