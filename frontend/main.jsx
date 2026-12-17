@@ -29,6 +29,8 @@ import Knot from "./Knot";
 import { revealTheme } from "./themeReveal";
 import "./auth.css";
 import "./style.css";
+import { ModelPicker, Sidebar, Connections, models } from "./Workspace";
+import "./workspace.css";
 
 async function api(action, body = {}) {
   const response = await fetch("/api/" + action, {
@@ -305,7 +307,11 @@ function Message({ m, save }) {
       >
         {m.content}
       </Markdown>
-      {m.sources?.length > 0 && <small>Used {m.sources.join(", ")}</small>}
+      <small className="source">
+        {[m.model?.split("/").pop().replace(":free", ""), ...(m.sources || [])]
+          .filter(Boolean)
+          .join(" · ")}
+      </small>
       <div className="actions">
         <CopyText text={m.content} />
         <button onClick={() => save(m.content)}>
@@ -321,6 +327,15 @@ function Message({ m, save }) {
   );
 }
 function App() {
+  const [model, choose] = useState(() =>
+    models.some(([k]) => k === localStorage.rfModel)
+      ? localStorage.rfModel
+      : "auto",
+  );
+  useEffect(() => {
+    localStorage.rfModel = model;
+  }, [model]);
+  const wide = () => matchMedia("(min-width:1050px)").matches;
   const [profile, set] = useState({}),
     [auth, show] = useState(""),
     [mode, switchTo] = useState("chat"),
@@ -329,7 +344,7 @@ function App() {
     [chat, id] = useState(null),
     [busy, wait] = useState(false),
     [err, fail] = useState(""),
-    [drawer, toggle] = useState(false),
+    [drawer, toggle] = useState(wide),
     [paused, pause] = useState(false);
   const [repo, connect] = useState(""),
     [title, note] = useState(""),
@@ -350,8 +365,26 @@ function App() {
   }, [messages, busy]);
   const user = profile.user,
     empty = !messages.length && !busy;
+  useEffect(() => {
+    if (!profile.user) return;
+    const result = new URLSearchParams(location.search).get("connection");
+    if (result) {
+      window.history.replaceState({}, "", location.pathname);
+      switchTo("agent");
+      dialog("Connect tools");
+      if (["cancelled", "failed"].includes(result))
+        fail("Connection was not completed. You can retry.");
+    }
+  }, [profile.user]);
+  useEffect(() => {
+    document.body.classList.toggle(
+      "expanded",
+      Boolean(drawer && user && !auth),
+    );
+  }, [drawer, user, auth]);
   function dialog(p) {
     if (!user) return show("login");
+    fail("");
     open(p);
     modal.current.showModal();
   }
@@ -359,7 +392,7 @@ function App() {
     id(null);
     list([]);
     edit("");
-    toggle(false);
+    if (!wide()) toggle(false);
     fail("");
     note("");
     connect("");
@@ -385,6 +418,7 @@ function App() {
     await act(async () => {
       const r = await api("run", {
         mode,
+        model,
         chat,
         question: q,
         ...(mode === "agent" ? { repo, title, body: file?.body || "" } : {}),
@@ -426,6 +460,7 @@ function App() {
             <img width="31" src="/mark.svg" alt="" />
             RouteForge
           </button>
+          {user && <ModelPicker busy={busy} value={model} choose={choose} />}
         </div>
         <div className="right">
           <Theme />
@@ -467,85 +502,57 @@ function App() {
         />
       ) : (
         <>
-          {drawer && (
-            <>
-              <button
-                className="shade"
-                aria-label="Close history"
-                onClick={() => toggle(false)}
-              />
-              <aside>
-                <div className="line">
-                  <h2>History</h2>
-                  <button onClick={() => toggle(false)}>
-                    <X />
-                  </button>
-                </div>
-                <button disabled={busy} onClick={reset}>
-                  <Plus />
-                  New chat
-                </button>
-                {profile.chats?.map(([key, name]) => (
-                  <div className="line" key={key}>
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        act(async () => {
-                          const data = await api("read", { chat: key });
-                          reset();
-                          id(key);
-                          list(data.messages);
-                        })
-                      }
-                    >
-                      {name}
-                    </button>
-                    <button
-                      disabled={busy}
-                      aria-label="Delete chat"
-                      onClick={() =>
-                        confirm("Delete this conversation?") &&
-                        act(async () => {
-                          await api("delete", { chat: key });
-                          if (key === chat) reset();
-                          await refresh();
-                        })
-                      }
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                ))}
-                <h3>Notes</h3>
-                {profile.notes?.map((n) => (
-                  <div className="line" key={n}>
-                    <button
-                      onClick={() =>
-                        act(async () => {
-                          write((await api("read-note", { title: n })).body);
-                          dialog("Saved note");
-                        })
-                      }
-                    >
-                      {n}
-                    </button>
-                    <button
-                      aria-label="Delete note"
-                      onClick={() =>
-                        confirm("Delete this note?") &&
-                        act(async () => {
-                          await api("delete-note", { title: n });
-                          if (n === title) note("");
-                          await refresh();
-                        })
-                      }
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                ))}
-              </aside>
-            </>
+          {drawer && user && (
+            <Sidebar
+              profile={profile}
+              chat={chat}
+              messages={messages}
+              close={() => toggle(false)}
+              reset={reset}
+              dialog={dialog}
+              busy={busy}
+              tools={() => {
+                switchTo("agent");
+                dialog("Connect tools");
+                if (!wide()) toggle(false);
+              }}
+              load={(key) =>
+                act(async () => {
+                  const data = await api("read", { chat: key });
+                  reset();
+                  id(key);
+                  list(data.messages);
+                })
+              }
+              rename={(key, title) =>
+                act(async () => {
+                  await api("rename", { chat: key, title });
+                  await refresh();
+                })
+              }
+              remove={(key) =>
+                confirm("Delete this conversation?") &&
+                act(async () => {
+                  await api("delete", { chat: key });
+                  if (key === chat) reset();
+                  await refresh();
+                })
+              }
+              viewNote={(n) =>
+                act(async () => {
+                  write((await api("read-note", { title: n })).body);
+                  dialog("Saved note");
+                })
+              }
+              deleteNote={(n) =>
+                confirm("Delete this note?") &&
+                act(async () => {
+                  await api("delete-note", { title: n });
+                  if (n === title) note("");
+                  await refresh();
+                })
+              }
+            />
           )}
           <main className={empty ? "home" : "thread"}>
             {empty ? (
@@ -716,6 +723,14 @@ function App() {
                   modal.current.close();
                 }}
               >
+                <Connections
+                  api={api}
+                  select={(v) => {
+                    attach(v);
+                    note("");
+                    modal.current.close();
+                  }}
+                />
                 <label>
                   Public GitHub repository
                   <input

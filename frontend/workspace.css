@@ -1,0 +1,308 @@
+body {
+  --rail: 294px;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 16px 14px 12px;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  width: min(var(--rail), 91vw);
+  background: color-mix(in srgb, var(--paper), var(--tint) 58%);
+  z-index: 6;
+}
+.rail > .line {
+  margin: 2px 8px 20px;
+  height: 32px;
+}
+.rail .brand {
+  font-size: 21px;
+}
+.rail > button,
+.entry,
+.mini,
+.find {
+  border-radius: 10px;
+  min-height: 40px;
+  gap: 11px;
+  padding: 0 12px;
+}
+.rail > button:hover,
+.entry:hover,
+.pick > button:hover,
+.modelmenu button:hover {
+  background: var(--tint);
+}
+.rail .create,
+.rail .create:hover {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.rail .create:hover {
+  background: var(--accent);
+  color: var(--contrast);
+}
+.find {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  margin-bottom: 5px;
+}
+.find input {
+  padding: 0;
+  font-size: 14px;
+  background: none;
+  border: none;
+  outline: none;
+  min-width: 0;
+}
+.find:focus-within {
+  border-color: var(--accent);
+}
+.railbody {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin-top: 9px;
+  border-top: 1px solid var(--line);
+  padding: 13px 0 20px;
+}
+.railbody h3,
+.links h3,
+.modelmenu > small {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.railbody section + section {
+  margin-top: 22px;
+}
+.railbody > small,
+.railbody section small {
+  display: block;
+  margin: 12px;
+}
+.entry,
+.mini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.entry {
+  padding-right: 8px;
+}
+.entry button:first-child {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  gap: 10px;
+  height: 38px;
+}
+.entry span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry svg,
+.mini svg {
+  width: 16px;
+  color: var(--muted);
+}
+.entry button:last-child {
+  padding: 5px;
+}
+.entry.selected,
+.mini {
+  background: var(--panel);
+  box-shadow: 0 1px 4px #0000000d;
+}
+.entry.selected svg:first-child {
+  color: var(--em);
+}
+.mini {
+  margin: 4px 0 8px;
+  border: 1px solid var(--line);
+}
+.mini button {
+  font-size: 13px;
+}
+.rail .foot {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 14px 8px 3px;
+  min-height: 56px;
+  overflow-wrap: anywhere;
+}
+.foot .avatar {
+  width: 32px;
+  height: 32px;
+}
+.foot svg {
+  margin-left: auto;
+}
+.pick {
+  position: relative;
+}
+.pick > button {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.pick > button svg {
+  width: 15px;
+}
+.modelmenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(315px, 91vw);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 14px 42px #080c1420;
+  padding: 9px;
+  z-index: 5;
+}
+.modelmenu button {
+  padding: 10px 12px;
+  text-align: left;
+  width: 100%;
+  border-radius: 10px;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.modelmenu small,
+.appitem small {
+  display: block;
+  font-size: 12px;
+}
+.modelmenu > small:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-weight: 400;
+}
+.modelmenu svg {
+  color: var(--em);
+}
+.appitem,
+.links h3 {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+}
+.links h3 {
+  margin: 0 0 7px;
+}
+.links h3:last-child {
+  margin: 20px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.appitem {
+  padding: 10px 0;
+  font-size: 14px;
+}
+.appitem button {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  border-radius: 9px;
+  padding: 7px 10px;
+}
+.links .hint,
+.preview {
+  padding: 12px;
+  background: var(--tint);
+  font-size: 13px;
+  border-radius: 10px;
+  line-height: 1.45;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.hint a {
+  margin-top: 7px;
+}
+.links .preview {
+  display: block;
+  white-space: pre-wrap;
+  max-height: 145px;
+  overflow: auto;
+  width: 100%;
+}
+.links > button {
+  margin-top: 10px;
+}
+.source {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1050px) {
+  body.expanded {
+    padding-left: var(--rail);
+  }
+  .expanded .shade,
+  .expanded header .left > button,
+  .expanded header .right > button {
+    display: none;
+  }
+  .expanded header {
+    height: 64px;
+    padding-inline: 24px;
+  }
+  .expanded .thread {
+    min-height: calc(100dvh - 64px);
+  }
+}
+@media (max-width: 1049px) {
+  .shade {
+    z-index: 5;
+  }
+  .rail {
+    box-shadow: 8px 0 30px #0001;
+  }
+  .pick > button {
+    font-size: 14px;
+    padding-inline: 3px;
+  }
+  .left:has(.pick) .brand {
+    display: none;
+  }
+}
+@media (max-width: 550px) {
+  .pick > button {
+    max-width: 125px;
+    overflow: hidden;
+    text-align: left;
+    font-size: 13px;
+  }
+  .modelmenu {
+    left: -30px;
+  }
+  .right:has(.avatar) .palette {
+    gap: 7px;
+  }
+  .right:has(.avatar) {
+    gap: 8px;
+  }
+  .avatar {
+    width: 30px;
+    height: 30px;
+  }
+}
+@media (max-width: 390px) {
+  .pick > button {
+    max-width: 95px;
+  }
+  .right:has(.avatar) > button[title] {
+    display: none;
+  }
+}

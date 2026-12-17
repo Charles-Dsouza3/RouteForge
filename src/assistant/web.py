@@ -166,7 +166,9 @@ async def respond(p, previous, client):
             "role": "assistant",
             "content": text[:16000],
             "sources": sources,
-            "model": getattr(session.config, session.tier)
+            "model": "Source only"
+            if sources == ["README excerpt"]
+            else getattr(session.config, session.tier)
             if isinstance(session, Session)
             else "Verified query",
         },
