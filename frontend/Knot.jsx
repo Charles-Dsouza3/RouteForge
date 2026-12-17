@@ -94,9 +94,9 @@ export default function Knot({ busy, tier, paused }) {
         ctx.ellipse(0, 0, r * Math.abs(d.z) + 0.045, r, 0, 0, tau);
         const light = ctx.createLinearGradient(-0.28, -0.55, 0.28, 0.55);
         const colors =
-          hot && document.documentElement.dataset.theme === "Midnight"
+          hot && document.documentElement.dataset.rfTheme === "Midnight"
             ? ["#215da8", "#52b7ff", "#eafcff", "#70ccff", "#477ab1", "#344990"]
-            : hot && document.documentElement.dataset.theme === "Burgundy"
+            : hot && document.documentElement.dataset.rfTheme === "Burgundy"
               ? [
                   "#481128",
                   "#a21848",

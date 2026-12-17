@@ -8,12 +8,34 @@
     />
     <meta name="theme-color" content="#f7f6f1" />
     <script>
+      const palettes = {
+        Paper: "#f7f6f1",
+        Midnight: "#11161e",
+        Burgundy: "#f9f0ed",
+      };
+      let initial = "Paper";
       try {
-        const saved = localStorage.getItem("theme");
-        if (["Midnight", "Burgundy", "Paper"].includes(saved))
-          document.documentElement.dataset.theme = saved;
+        const saved =
+          localStorage.getItem("routeforge.theme") ||
+          localStorage.getItem("theme");
+        if (Object.hasOwn(palettes, saved)) initial = saved;
+        localStorage.setItem("routeforge.theme", initial);
       } catch {}
+      document.documentElement.dataset.rfTheme = initial;
+      document.querySelector('meta[name="theme-color"]').content =
+        palettes[initial];
     </script>
+    <style>
+      html {
+        background: #f7f6f1;
+      }
+      html[data-rf-theme="Midnight"] {
+        background: #11161e;
+      }
+      html[data-rf-theme="Burgundy"] {
+        background: #f9f0ed;
+      }
+    </style>
     <title>RouteForge — Chat and Agent</title>
     <link rel="icon" href="/mark.svg" />
   </head>

@@ -74,9 +74,9 @@ export function Orbit({ paused, mode }) {
     function palette() {
       const root = document.documentElement;
       steel.color.set(
-        root.dataset.theme === "Midnight"
+        root.dataset.rfTheme === "Midnight"
           ? "#cad6ea"
-          : root.dataset.theme === "Burgundy"
+          : root.dataset.rfTheme === "Burgundy"
             ? "#51152e"
             : "#303238",
       );
@@ -104,7 +104,7 @@ export function Orbit({ paused, mode }) {
     ro.observe(el);
     mo.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["data-rf-theme"],
     });
     resize();
     palette();
@@ -207,7 +207,7 @@ export function Currents({ paused }) {
       dirty = true;
     }
     function move(e) {
-      x = e.clientX;
+      x = e.clientX - el.getBoundingClientRect().left;
       y = e.clientY;
     }
     function tap(e) {
@@ -222,44 +222,59 @@ export function Currents({ paused }) {
       const dt = Math.min((now - last) / 1000, 0.06);
       last = now;
       dirty = false;
-      t += dt * 0.5;
+      t += dt * 0.68;
       pulse += dt;
       px += (x - px) * 0.11;
       py += (y - py) * 0.11;
       c.clearRect(0, 0, w, h);
       for (let side of [-1, 1]) {
-        const span = Math.min(w * 0.42, 690);
-        for (let i = 0; i < 30; i++) {
-          const f = i / 29;
-          c.beginPath();
-          for (let j = 0; j <= 90; j++) {
-            const k = j / 90,
-              xx = side === -1 ? k * span : w - k * span;
-            let yy =
-              h *
-              (0.29 +
-                0.17 * side +
-                0.25 * f +
-                0.17 * Math.sin(5 * k + t * 0.6 + side + 2 * f) +
-                0.08 * Math.cos(8 * k - 1.2 * t + f * 3));
-            const d = Math.hypot(xx - px, yy - py);
-            yy +=
-              42 * Math.exp((-d * d) / 18000) * Math.sin(t * 2 + f * 3) +
-              26 * Math.exp(-Math.pow((d - 330 * pulse) / 60, 2) - pulse * 1.7);
-            c.lineTo(xx, yy);
-            if (
-              i % 7 === 0 &&
-              j === Math.floor(90 * ((t * 0.24 + i * 0.13) % 1))
-            ) {
-              c.fillStyle = color;
-              c.globalAlpha = 0.75;
-              c.fillRect(xx - 2, yy - 2, 4, 4);
+        const span = w * 0.47;
+        for (let layer = 0; layer < 2; layer++) {
+          const lines = layer ? 16 : 34;
+          const phase = layer ? -t * 0.68 + 2 : t;
+          const gradient = c.createLinearGradient(
+            side < 0 ? 0 : w,
+            0,
+            w / 2,
+            0,
+          );
+          gradient.addColorStop(0, color);
+          gradient.addColorStop(0.62, color);
+          gradient.addColorStop(1, ink);
+          for (let i = 0; i < lines; i++) {
+            const f = i / (lines - 1);
+            c.beginPath();
+            const marker = Math.floor(
+              100 * ((t * 0.18 + i * 0.283 + layer * 0.4) % 1),
+            );
+            for (let j = 0; j <= 100; j++) {
+              const k = j / 100,
+                xx = side < 0 ? k * span : w - k * span;
+              let yy =
+                h *
+                ((layer ? 0.74 : 0.26) +
+                  side * 0.085 +
+                  (layer ? 0.15 : 0.24) * f +
+                  0.16 * Math.sin(k * 5 + phase * 0.62 + side + f * 2.4) +
+                  0.073 * Math.cos(k * 9 - phase + f * 3));
+              const d = Math.hypot(xx - px, yy - py);
+              yy +=
+                58 * Math.exp((-d * d) / 25000) * Math.sin(t * 1.6 + f * 3) +
+                40 * Math.exp(-(((d - 365 * pulse) / 68) ** 2) - pulse * 1.5);
+              c.lineTo(xx, yy);
+              if (i % 6 === 0 && j === marker) {
+                c.fillStyle = color;
+                c.globalAlpha = 0.85;
+                c.fillRect(xx - 2, yy - 2, 4, 4);
+                c.globalAlpha = 0.12;
+                c.fillRect(xx - 5, yy - 5, 10, 10);
+              }
             }
+            c.strokeStyle = i % 8 === 0 ? ink : gradient;
+            c.globalAlpha = (layer ? 0.23 : 0.41) * (i % 8 === 0 ? 0.55 : 1);
+            c.lineWidth = i % 6 === 0 ? 1.15 : 0.82;
+            c.stroke();
           }
-          c.strokeStyle = i % 6 === 0 ? ink : color;
-          c.globalAlpha = i % 6 === 0 ? 0.16 : 0.32;
-          c.lineWidth = 0.85;
-          c.stroke();
         }
       }
     }
@@ -268,7 +283,7 @@ export function Currents({ paused }) {
     ro.observe(el);
     mo.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["data-rf-theme"],
     });
     addEventListener("pointermove", move);
     addEventListener("pointerdown", tap);

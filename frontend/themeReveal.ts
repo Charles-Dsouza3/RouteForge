@@ -98,7 +98,7 @@ export async function revealTheme(picker: HTMLElement, apply: () => void) {
   const transition = document.startViewTransition(() => {
     apply();
     if (
-      document.documentElement.dataset.theme === "Burgundy" &&
+      document.documentElement.dataset.rfTheme === "Burgundy" &&
       CSS.supports("d", 'path("M0 0")')
     ) {
       rim = burgundyRim();

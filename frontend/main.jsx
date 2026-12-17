@@ -94,9 +94,38 @@ const prompts = {
   ],
 };
 function Theme() {
-  const [theme, set] = useState(
-    document.documentElement.dataset.theme || "Paper",
-  );
+  const [theme, set] = useState(() => {
+    try {
+      const saved = localStorage.getItem("routeforge.theme");
+      if (themes.includes(saved)) return saved;
+    } catch {}
+    return document.documentElement.dataset.rfTheme || "Paper";
+  });
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    const restore = () => {
+      if (root.dataset.rfTheme !== theme) root.dataset.rfTheme = theme;
+    };
+    restore();
+    const watch = new MutationObserver(restore);
+    watch.observe(root, {
+      attributes: true,
+      attributeFilter: ["data-rf-theme"],
+    });
+    function sync() {
+      try {
+        const next = localStorage.getItem("routeforge.theme");
+        if (themes.includes(next)) set(next);
+      } catch {}
+    }
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, [theme]);
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]').content =
       getComputedStyle(document.documentElement)
@@ -113,10 +142,10 @@ function Theme() {
           aria-pressed={theme === t}
           onClick={(e) => {
             try {
-              localStorage.setItem("theme", t);
+              localStorage.setItem("routeforge.theme", t);
             } catch {}
             revealTheme(e.currentTarget, () => {
-              document.documentElement.dataset.theme = t;
+              document.documentElement.dataset.rfTheme = t;
 
               flushSync(() => set(t));
             });

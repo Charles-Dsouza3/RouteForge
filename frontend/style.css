@@ -14,7 +14,7 @@ html {
   --grid: #d2d1c9;
   color-scheme: light;
 }
-html[data-theme="Midnight"] {
+html[data-rf-theme="Midnight"] {
   --paper: #11161e;
   --panel: #1c2330;
   --ink: #f2f6fb;
@@ -27,7 +27,7 @@ html[data-theme="Midnight"] {
   --grid: #404957;
   color-scheme: dark;
 }
-html[data-theme="Burgundy"] {
+html[data-rf-theme="Burgundy"] {
   --paper: #f9f0ed;
   --panel: #fffafa;
   --ink: #381322;
@@ -194,11 +194,11 @@ main {
   text-align: center;
 }
 .home {
-  padding-top: clamp(22px, 6vh, 80px);
+  padding-top: clamp(16px, 4vh, 64px);
 }
 .art {
   width: min(400px, 98%);
-  height: clamp(150px, 26vh, 280px);
+  height: clamp(170px, 30vh, 325px);
   position: relative;
   margin: auto;
   background: radial-gradient(var(--grid) 0.85px, transparent 1px) center/15px
@@ -677,8 +677,8 @@ dialog label {
   mask-image: linear-gradient(
     to right,
     #000,
-    transparent 32%,
-    transparent 68%,
+    transparent 44%,
+    transparent 56%,
     #000
   );
 }
@@ -756,10 +756,10 @@ header,
   }
   .currents {
     mask-image:
-      linear-gradient(to bottom, #000 10%, transparent 43%),
+      linear-gradient(to bottom, #000 10%, transparent 51%),
       linear-gradient(to right, #000, transparent 42% 58%, #000);
     mask-composite: intersect;
-    opacity: 0.64;
+    opacity: 0.8;
   }
   .hero h1 {
     font-size: clamp(36px, 11vw, 48px);
@@ -773,7 +773,7 @@ header,
     padding-top: 2svh;
   }
   .art {
-    height: clamp(128px, 22svh, 215px);
+    height: clamp(142px, 24svh, 243px);
   }
   .art button {
     right: 4%;
@@ -912,5 +912,12 @@ header,
   }
   .thread .dock {
     position: static;
+  }
+}
+
+@media (min-width: 1050px) {
+  body.expanded .currents {
+    left: var(--rail);
+    width: calc(100% - var(--rail));
   }
 }
