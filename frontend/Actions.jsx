@@ -13,11 +13,27 @@ import {
 import "./actions.css";
 
 export const appNames = {
+  computer: "This computer",
   gmail: "Gmail",
   github: "GitHub",
   linkedin: "LinkedIn",
 };
 export function intent(text) {
+  const local = text
+    .trim()
+    .match(/^\/(cmd|powershell|sh|terminal|files)(?:\s+([\s\S]*))?$/i);
+  if (local)
+    return {
+      app: "computer",
+      shell:
+        local[1].toLowerCase() === "files"
+          ? null
+          : local[1].toLowerCase() === "terminal"
+            ? "powershell"
+            : local[1].toLowerCase(),
+      code: local[2] || "",
+    };
+
   const address = text.match(/[\w.+%'-]+@[\w.-]+\.\w+/)?.[0] || "";
   if (
     /\b(send|compose|write|draft)\b.{0,35}\b(e-?mail|mail)\b/i.test(text) ||

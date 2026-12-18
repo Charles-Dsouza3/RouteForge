@@ -155,3 +155,34 @@ dialog:has(.desk) {
     font-size: 12px;
   }
 }
+
+.pcTabs {
+  display: flex;
+  background: var(--tint);
+  border-radius: 12px;
+  padding: 4px;
+}
+.pcTabs button {
+  flex: 1;
+  justify-content: center;
+  min-height: 42px;
+  border-radius: 9px;
+}
+.pcTabs [aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--em);
+  box-shadow: 0 1px 3px #19140818;
+}
+.pc .solid {
+  font-size: 14px;
+}
+.pc button {
+  min-height: 36px;
+  white-space: normal;
+}
+.pc .proof {
+  max-height: 32dvh;
+}
+.pc input[hidden] {
+  display: none;
+}

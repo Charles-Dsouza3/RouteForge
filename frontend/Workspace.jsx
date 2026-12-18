@@ -10,6 +10,7 @@ import {
   Plus,
   PanelLeft,
   Plug,
+  Terminal,
   FileText,
   MessageCircle,
   Download,
@@ -391,6 +392,15 @@ export function Connections({ api, select, launch }) {
   return (
     <section className="links">
       <h3>Apps</h3>
+      <div className="appitem">
+        <Terminal />
+        <div>
+          This computer<small>Local files and terminal</small>
+        </div>
+        <button type="button" onClick={() => launch({ app: "computer" })}>
+          Open
+        </button>
+      </div>
       {Object.entries(links).map(([k, [Icon, label, desc]]) => (
         <div className="appitem" key={k}>
           <Icon />

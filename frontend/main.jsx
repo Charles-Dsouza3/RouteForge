@@ -39,6 +39,7 @@ import {
 } from "./Workspace";
 import "./workspace.css";
 import Media from "./Media";
+import Computer from "./Computer";
 import { Tools, appNames, intent } from "./Actions";
 const Launch = React.createContext(null);
 
@@ -378,6 +379,25 @@ function Code({ children }) {
           {editing ? "Finish editing" : "Edit"}
         </button>
         <CopyText text={body} />
+        {/language-(powershell|pwsh|cmd|batch|bat|bash|sh|shell)\b/i.test(
+          children.props.className || "",
+        ) && (
+          <button
+            onClick={() =>
+              launch({
+                app: "computer",
+                shell: /cmd|bat/i.test(children.props.className)
+                  ? "cmd"
+                  : /bash|sh$/.test(children.props.className)
+                    ? "sh"
+                    : "powershell",
+                code: body.trim(),
+              })
+            }
+          >
+            Review in terminal
+          </button>
+        )}
         <button onClick={() => launch({ app: "github", code: body })}>
           <GitBranch />
           GitHub
@@ -457,6 +477,7 @@ function Message({ m, save }) {
   );
 }
 function App() {
+  const computer = useRef({});
   const [model, choose] = useState(() =>
     models.some(([k]) => k === localStorage.rfModel)
       ? localStorage.rfModel
@@ -969,6 +990,13 @@ function App() {
                   modal.current.close();
                   await refresh();
                 }}
+              />
+            ) : panel === "This computer" ? (
+              <Computer
+                seed={seed}
+                session={computer}
+                back={() => open("Connect tools")}
+                attach={source}
               />
             ) : Object.values(appNames).includes(panel) ? (
               <Tools
